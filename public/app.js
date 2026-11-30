@@ -1,11 +1,11 @@
-/* Deseo – ønskelister for familien.
+/* Negai – ønskelister for familien.
  * Ingen login: hver enhed er en anonym Supabase-bruger. En enhed bliver til en person
  * i en familie via et personligt engangslink (#/join/<kode>).
  * Adgangsreglerne (hvem må se hvad) ligger i databasen (supabase/001_schema.sql). */
 (() => {
   "use strict";
 
-  const CFG = window.DESEO;
+  const CFG = window.NEGAI;
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
@@ -109,7 +109,7 @@
 
   async function loadMemberships() {
     S.memberships = (await q(sb.rpc("my_memberships"))) || [];
-    const saved = ls.get("deseo_fid");
+    const saved = ls.get("negai_fid");
     const m = S.memberships.find((x) => x.family_id === saved) || S.memberships[0];
     S.fid = m ? m.family_id : null;
     S.me = m ? { person_id: m.person_id, kind: m.kind, is_owner: m.is_owner, person_name: m.person_name } : null;
@@ -137,7 +137,7 @@
     S.claimBy = new Map(S.claims.map((c) => [c.wish_id, c]));
     const lists = listPeople();
     if (!lists.some((p) => p.id === S.tab)) {
-      const saved = ls.get("deseo_tab_" + fid);
+      const saved = ls.get("negai_tab_" + fid);
       S.tab = (lists.find((p) => p.id === saved) || lists.find((p) => p.id === S.me.person_id) || lists[0] || {}).id || null;
     }
   }
@@ -153,14 +153,14 @@
   const root = () => $("#root");
   const renderLoading = () => { root().innerHTML = '<div class="center"><div class="spinner" aria-label="Indlæser"></div></div>'; };
   function renderFatal(msg) {
-    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><p class="lead">Noget gik galt.</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">Prøv igen</button></div></div>`;
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Negai</div><p class="lead">Noget gik galt.</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">Prøv igen</button></div></div>`;
   }
 
   /* --- Velkomst: opret familie eller brug link --- */
   function renderWelcome() {
     root().innerHTML = `
       <div class="center"><div class="card panel">
-        <div class="brand" style="text-align:center">Deseo<i>✦</i></div>
+        <div class="brand" style="text-align:center">Negai<i>✦</i></div>
         <h1>Velkommen</h1>
         <p class="lead">Ønskelister for hele familien. Ingen login, ingen reklamer.</p>
         <form data-form="create-family">
@@ -182,12 +182,12 @@
     root().innerHTML = '<div class="center"><div class="card panel"><div class="spinner"></div><p class="lead">Åbner dit link …</p></div></div>';
     try {
       const r = await q(sb.rpc("claim_invite", { p_token: token }));
-      ls.set("deseo_fid", r.family_id);
+      ls.set("negai_fid", r.family_id);
       history.replaceState(null, "", location.pathname + location.search + "#/");
       toast("Velkommen!");
       await route();
     } catch (e) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der inviterede dig, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Negai</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der inviterede dig, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
     }
   }
 
@@ -208,7 +208,7 @@
     root().innerHTML = `
       <header class="top">
         <div class="topbar">
-          <div class="fam"><span class="brand">Deseo</span>${switcher}</div>
+          <div class="fam"><span class="brand">Negai</span>${switcher}</div>
           <button class="iconbtn" data-act="settings" aria-label="Indstillinger">⚙</button>
         </div>
         <div id="countdown" class="countdown"></div>
@@ -291,7 +291,7 @@
   function chosenEvent() {
     const list = upcoming();
     if (!list.length) return null;
-    const saved = ls.get("deseo_ev_" + S.fid);
+    const saved = ls.get("negai_ev_" + S.fid);
     return list.find((x) => x.e.id === saved) || list.find((x) => x.e.kind === "christmas") || list[0];
   }
   function startTick() {
@@ -494,7 +494,7 @@
   async function renderAdmin() {
     const isAdmin = await q(sb.rpc("is_platform_admin"));
     if (!isAdmin) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Negai</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
       return;
     }
     root().innerHTML = `<div class="page"><div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Support</h1></div>
@@ -524,7 +524,7 @@
       case "home": if ($("#dlg").open) $("#dlg").close(); if (location.hash && location.hash !== "#/") location.hash = "#/"; else route(); return;
       case "settings": location.hash = "#/settings"; return;
       case "close": return $("#dlg").close();
-      case "tab": S.tab = id; ls.set("deseo_tab_" + S.fid, id); return renderHome();
+      case "tab": S.tab = id; ls.set("negai_tab_" + S.fid, id); return renderHome();
       case "new-wish": return openWishDialog(null);
       case "edit-wish": return openWishDialog(S.wishes.find((w) => w.id === id));
       case "del-wish": {
@@ -544,7 +544,7 @@
         try { await navigator.clipboard.writeText(el.dataset.text); toast("Kopieret ✓"); }
         catch { prompt("Kopiér herfra:", el.dataset.text); }
         return;
-      case "share": try { await navigator.share({ url: el.dataset.text, title: "Deseo" }); } catch {} return;
+      case "share": try { await navigator.share({ url: el.dataset.text, title: "Negai" }); } catch {} return;
       case "invite": {
         const p = personById(id);
         const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: id })));
@@ -564,7 +564,7 @@
         const name = prompt(`Skriv familiens navn (${S.family.name}) for at slette ALT. Det kan ikke fortrydes.`);
         if (name === null) return;
         if (name.trim() !== S.family.name) return toast("Navnet passede ikke. Intet er slettet.", true);
-        await attempt(async () => { await q(sb.rpc("delete_family", { p_family_id: S.fid })); ls.set("deseo_fid", ""); location.hash = "#/"; await route(); });
+        await attempt(async () => { await q(sb.rpc("delete_family", { p_family_id: S.fid })); ls.set("negai_fid", ""); location.hash = "#/"; await route(); });
         return;
       }
     }
@@ -572,8 +572,8 @@
 
   document.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.change === "family") { ls.set("deseo_fid", t.value); S.fid = t.value; S.tab = null; route(); }
-    if (t.dataset.change === "event") { ls.set("deseo_ev_" + S.fid, t.value); const b = $("#countdown"); if (b) { b.dataset.sig = ""; paintCountdown(); } }
+    if (t.dataset.change === "family") { ls.set("negai_fid", t.value); S.fid = t.value; S.tab = null; route(); }
+    if (t.dataset.change === "event") { ls.set("negai_ev_" + S.fid, t.value); const b = $("#countdown"); if (b) { b.dataset.sig = ""; paintCountdown(); } }
   });
 
   document.addEventListener("submit", async (e) => {
@@ -587,13 +587,13 @@
     try {
       if (kind === "create-family") {
         const fid = await q(sb.rpc("create_family", { p_family_name: f.family.value, p_my_name: f.me.value }));
-        ls.set("deseo_fid", fid);
+        ls.set("negai_fid", fid);
         return route();
       }
       if (kind === "paste-link") {
         const raw = f.link.value.trim();
         const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
-        if (!m) return fail("Det ligner ikke et link fra Deseo.");
+        if (!m) return fail("Det ligner ikke et link fra Negai.");
         location.hash = "#/join/" + encodeURIComponent(m[1]);
         return;
       }

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
 
 const BASE = process.env.BASE || "http://localhost:8765";
-const DB = process.env.PGDATABASE || "deseo_e2e";
+const DB = process.env.PGDATABASE || "negai_e2e";
 let fails = 0, passes = 0;
 const check = (label, ok, extra = "") => { ok ? passes++ : fails++; console.log((ok ? "PASS  " : "FAIL  ") + label + (ok ? "" : "   <- " + extra)); };
 const sql = (q) => execFileSync("su", ["postgres", "-c", `psql -d ${DB} -tA -c "${q.replace(/"/g, '\\"')}"`], { encoding: "utf8" }).trim();

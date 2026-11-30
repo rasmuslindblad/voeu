@@ -1,5 +1,5 @@
 -- =====================================================================
--- Deseo – super admin (support) og revisionslog
+-- Negai – super admin (support) og revisionslog
 -- Kør EFTER 001_schema.sql.
 --
 -- En super admin kan finde en person og lave et NYT magisk link (fx hvis en

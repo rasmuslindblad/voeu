@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 pg.types.setTypeParser(1082, (v) => v);
 const PUBLIC = path.join(here, "..", "public");
 const PORT = Number(process.env.PORT || 8765);
-const pool = new pg.Pool({ host: process.env.PGHOST || "/var/run/postgresql", user: process.env.PGUSER || "postgres", database: process.env.PGDATABASE || "deseo_e2e", max: 4 });
+const pool = new pg.Pool({ host: process.env.PGHOST || "/var/run/postgresql", user: process.env.PGUSER || "postgres", database: process.env.PGDATABASE || "negai_e2e", max: 4 });
 
 const ID = /^[a-z_][a-z0-9_]*$/;
 const checkId = (s) => { if (!ID.test(s)) throw new Error("ugyldigt navn: " + s); return s; };
