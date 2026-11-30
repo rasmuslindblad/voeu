@@ -250,6 +250,102 @@ await D.page.goto(BASE + "/#/admin");
 await D.page.waitForFunction(() => document.body.innerText.includes("Ingen adgang") || document.body.innerText.includes("Velkommen"));
 check("almindelig bruger har ikke adgang til support", await has(D.page, "Ingen adgang") || await has(D.page, "Velkommen"));
 
+/* ---------------- Delelink til kun én liste ---------------- */
+await home(A.page);
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("form[data-form=new-share]");
+await A.page.locator("form[data-form=new-share] [name=person]").selectOption({ label: "Vincents liste" });
+await A.page.click("form[data-form=new-share] button[type=submit]");
+await A.page.locator(".prow", { hasText: "Vincents liste" }).first().waitFor();
+const listeLink = await A.page.locator(".prow", { hasText: "Vincents liste" }).locator("[data-act=copy]").first().getAttribute("data-text");
+await A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) }).scrollIntoViewIfNeeded();
+await shot(A.page, "7-delelinks");
+check("voksen kan lave et link til kun én liste", /#\/g\/[0-9a-f]{64}$/.test(listeLink), String(listeLink));
+
+const G = await device("Onkel Hans");
+await G.page.goto(listeLink);
+await G.page.waitForSelector("form[data-form=guest-join]");
+check("listelinket nævner listen og familien", (await has(G.page, "Vincents ønskeliste")) && (await has(G.page, "Familien Hansen")));
+await G.page.fill("form[data-form=guest-join] [name=name]", "Onkel Hans");
+await G.page.click("form[data-form=guest-join] button[type=submit]");
+await G.page.waitForSelector(".tabs");
+check("gæst med listelink har kun én fane (Vincent)", (await tabs(G.page)).join() === "Vincent", (await tabs(G.page)).join());
+check("...og ser Vincents ønsker", await has(G.page, "LEGO bil"));
+check("...men ingen af de andre listers ønsker", !(await has(G.page, "Kaffemaskine")) && !(await has(G.page, "Lampe")));
+await rowOf(G.page, "Hot Wheels").locator("[data-act=claim]").click();
+await G.page.waitForFunction(() => document.body.innerText.includes("Reserveret af Onkel Hans"));
+check("begrænset gæst kan reservere på den liste", true);
+await G.page.click("[data-act=settings]");
+await G.page.waitForSelector(".page");
+const gSide = await G.page.locator(".page").innerText();
+check("begrænset gæst ser hverken Maria eller Rasmus", !/Maria|Rasmus/.test(gSide), gSide.replace(/\n/g, " ").slice(0, 200));
+check("...og ikke Marias fødselsdag", !gSide.includes("Fødselsdag – Maria"));
+check("...og ikke delelinkene", !gSide.includes("Del med gæster"));
+await G.page.click("[data-act=home]");
+
+// Maria ser, hvem der ser hvad
+await home(A.page);
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector(".page");
+check("voksen ser at gæsten kun ser Vincents liste", await has(A.page, "ser kun Vincent", ".page"));
+
+/* ---------------- Nedtælling pr. liste ---------------- */
+await home(A.page);
+await A.page.locator(".tab", { hasText: "Vincent" }).click();
+const valg = await A.page.locator("[data-change=event] option").allInnerTexts();
+check("voksen kan vælge nedtælling for listen", valg.includes("Standard (Jul)") && valg.includes("Fødselsdag – Vincent"), valg.join(" | "));
+await A.page.locator("[data-change=event]").selectOption({ label: "Fødselsdag – Vincent" });
+await A.page.waitForTimeout(500);
+const valgt = (p) => p.locator("[data-change=event]").evaluate((e) => e.options[e.selectedIndex].text);
+await A.page.evaluate(() => window.scrollTo(0, 0));
+await shot(A.page, "8-nedtaelling-valg");
+check("Vincents liste tæller ned til hans fødselsdag", (await valgt(A.page)) === "Fødselsdag – Vincent");
+await A.page.locator(".tab", { hasText: "Maria" }).click();
+check("Marias liste har stadig standard (Jul)", (await valgt(A.page)) === "Standard (Jul)");
+await A.page.goto(BASE);
+await A.page.waitForSelector(".tabs");
+await A.page.locator(".tab", { hasText: "Vincent" }).click();
+check("valget huskes (gemt i databasen)", (await valgt(A.page)) === "Fødselsdag – Vincent");
+await G.page.goto(BASE);
+await G.page.waitForSelector(".cd-cap");
+check("gæsten ser listens nedtælling (Vincents fødselsdag)", (await txt(G.page, ".cd-cap")).includes("Fødselsdag – Vincent"), await txt(G.page, ".cd-cap"));
+check("gæsten kan ikke ændre nedtællingen", (await G.page.locator("[data-change=event]").count()) === 0);
+await C.page.goto(BASE);
+await C.page.waitForSelector(".tabs");
+await C.page.locator(".tab", { hasText: "Maria" }).click();
+check("voksen (ikke ejer) kan ikke ændre en anden voksens liste", (await C.page.locator("[data-change=event]").count()) === 0);
+await C.page.locator(".tab", { hasText: "Vincent" }).click();
+check("...men kan ændre et barns liste", (await C.page.locator("[data-change=event]").count()) === 1);
+
+// Slet linket: nye kan ikke bruge det, eksisterende beholder adgangen
+await A.page.evaluate(() => { location.hash = "#/settings"; });
+await A.page.waitForSelector("[data-act=del-share]");
+await A.page.locator(".prow", { hasText: "Vincents liste" }).locator("[data-act=del-share]").first().click();
+await A.page.waitForFunction(() => !document.querySelector("[data-act=del-share]"));
+const H = await device("Ny gæst");
+await H.page.goto(listeLink);
+await H.page.waitForFunction(() => document.body.innerText.includes("Linket virker ikke"));
+check("slettet listelink virker ikke til nye", await has(H.page, "skiftet ud"));
+await G.page.goto(BASE);
+await G.page.waitForSelector(".tabs");
+check("gæst, der allerede er med, beholder adgangen", true);
+
+/* ---------------- Forslag til forbedringer ---------------- */
+await B.page.goto(BASE);
+await B.page.waitForSelector(".tabs");
+await B.page.click(".foot [data-act=feedback]");
+await shot(B.page, "9-forslag-dialog");
+await B.page.fill("form[data-form=feedback] [name=message]", "Mørk tilstand ville være lækkert");
+await B.page.click("form[data-form=feedback] button[type=submit]");
+await B.page.waitForFunction(() => document.getElementById("toast").innerText.includes("Tak"));
+check("gæst kan sende et forslag", true);
+await B.page.waitForTimeout(400);
+const bes = await (await fetch(BASE + "/__notified")).json();
+check("serveren får besked om forslaget (med login)", bes.length === 1 && bes[0].auth && /"id":"[0-9a-f-]{36}"/.test(bes[0].body), JSON.stringify(bes));
+await B.page.click("[data-act=settings]");
+await B.page.waitForSelector(".page");
+check("forslag kan også sendes fra indstillinger", (await B.page.locator(".page [data-act=feedback]").count()) === 1);
+
 /* ---------------- Super admin ---------------- */
 const E = await device("Super admin");
 await E.page.goto(BASE);
@@ -262,6 +358,13 @@ check("super admin får supportsiden", await has(E.page, "Support"));
 await E.page.fill("form[data-form=admin-find] [name=q]", "Mormor");
 await E.page.click("form[data-form=admin-find] button[type=submit]");
 await E.page.waitForSelector("[data-act=admin-invite]");
+check("super admin ser forslaget med afsender og familie", (await has(E.page, "Mørk tilstand ville være lækkert")) && (await has(E.page, "Mormor")) && (await has(E.page, "Familien Hansen")));
+await E.page.locator("[data-act=fb-status][data-status=laest]").first().click();
+await E.page.waitForFunction(() => document.querySelector("[data-act=fb-status][data-status=laest]").classList.contains("primary"));
+check("super admin kan ændre forslagets status", true);
+await E.page.click("[data-act=fb-copy]");
+const kopi = await E.page.evaluate(() => navigator.clipboard.readText());
+check("alle forslag kan kopieres (til at give videre)", kopi.includes("Mørk tilstand ville være lækkert") && kopi.includes("[laest]"), kopi);
 check("super admin finder personen", await has(E.page, "Familien Hansen", "#admin-results"));
 await E.page.click("[data-act=admin-invite]");
 await E.page.waitForSelector("#linkbox");
@@ -280,6 +383,7 @@ check("gamle link kan ikke findes frem (kun hash gemmes)", sql(`select count(*) 
 /* ---------------- Sletning ---------------- */
 A.page.removeAllListeners("dialog");
 A.page.on("dialog", (d) => d.accept("Familien Hansen"));
+await home(A.page);
 await A.page.click("[data-act=settings]");
 await A.page.waitForSelector("[data-act=delete-family]");
 await A.page.click("[data-act=delete-family]");

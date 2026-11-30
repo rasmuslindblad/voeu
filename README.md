@@ -3,7 +3,9 @@
 Ønskelister for familien. Ingen login, ingen reklamer. Hver person har en liste; alle andre i familien kan se, hvad der er reserveret eller købt, undtagen den, ønsket er til.
 
 - **Familier og invitationer:** Én opretter familien. Voksne inviteres med personlige engangslinks.
-- **Gæster via ét delelink:** Bedsteforældre, onkler og tanter får samme link. De skriver deres navn og kan se alle lister og reservere gaver. Ejeren kan lave et nyt link og fjerne gæster.
+- **Gæster via delelinks:** Bedsteforældre, onkler og tanter får et link, skriver deres navn og kan se lister og reservere gaver. Linket kan gælde **hele familien** eller **kun én persons liste** (flere kan lægges sammen). Den begrænsede adgang håndhæves i databasen. Voksne laver og sletter links; ejeren kan lave et nyt familielink og fjerne gæster.
+- **Nedtælling pr. liste:** Hver liste har sin egen nedtælling (standard jul; voksne vælger selv, fx en fødselsdag). Gæster ser listens nedtælling.
+- **Forslag til forbedringer:** Alle kan sende forslag. Super admin læser dem på `#/admin`, og kan få dem som besked på telefonen (se nedenfor).
 - **Skjult status:** Håndhævet i databasen (Row Level Security), ikke kun i skærmbilledet.
 - **Roller:** Ejer, voksen, gæst (fx bedsteforælder) og barn (uden enhed, voksne styrer listen).
 - **Anledninger:** Nedtælling til jul, fødselsdage og egne datoer.
@@ -27,13 +29,14 @@ Skrifter og Supabase-klienten ligger i repoet (`public/fonts`, `public/vendor`),
 ### 1. Supabase
 1. Opret et projekt (region i EU).
 2. Authentication → Sign In / Providers → slå **Allow anonymous sign-ins** til. Slå også **CAPTCHA/rate limits** til, før appen deles bredt.
-3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql` og `003_guest_link.sql` (ét ad gangen, i den rækkefølge).
+3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql`, `003_guest_link.sql` og `004_share_links_countdown_feedback.sql` (ét ad gangen, i den rækkefølge).
 4. Advisors → Security Advisor: gennemgå advarsler.
 5. Indsæt *Project URL* og *publishable key* i `public/config.js`. **Aldrig** secret/service_role-nøglen.
 
 ### 2. Netlify
 1. Importér dette repo (Add new project → Import from Git). Ingen build-kommando; publish-mappen er `public`.
-2. Valgfrit: miljøvariablerne `SUPABASE_URL` og `SUPABASE_PUBLISHABLE_KEY` (standardværdierne i funktionen er projektets offentlige værdier).
+2. Valgfrit: miljøvariablerne `SUPABASE_URL` og `SUPABASE_PUBLISHABLE_KEY` (standardværdierne i funktionerne er projektets offentlige værdier).
+3. Valgfrit, **besked om nye forslag**: sæt `FEEDBACK_NOTIFY_URL` til adressen på et emne på [ntfy.sh](https://ntfy.sh), fx `https://ntfy.sh/voeu-et-langt-hemmeligt-navn`. Installér den gratis ntfy-app på telefonen, og abonnér på samme emne. Så får du en push, hver gang nogen sender et forslag. Er variablen ikke sat, sker der intet, og forslagene kan stadig læses på support-siden. Alle, der kender emnets navn, kan læse med, så vælg et langt, tilfældigt navn.
 
 ### 3. Gør dig selv til super admin
 1. Åbn appen på din telefon → Indstillinger → kopiér **Enheds-id**.
@@ -48,14 +51,17 @@ Et nyt magisk link gør, at det gamle holder op med at virke. Der gemmes kun et 
 ## Tests
 
 ```bash
-# Databasen og adgangsreglerne (86 kontroller). Kræver psql/Postgres lokalt.
+# Databasen og adgangsreglerne (142 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (73 kontroller, inkl. CSP).
+# Hele appen i en rigtig browser mod lokal Postgres (99 kontroller, inkl. CSP).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
 node test/meta.test.mjs
+
+# Beskeder om nye forslag (16 kontroller)
+node test/notify.test.mjs
 ```
 
 `test/` og `supabase/test/` er kun til lokal test. Filerne i `supabase/test/` må ikke køres i Supabase.

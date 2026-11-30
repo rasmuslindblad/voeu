@@ -162,6 +162,129 @@ select test.eq('voksen kan tilføje barn', test.affected(format('insert into pub
 select test.eq('voksen kan ikke slette personer', test.affected(format('delete from public.people where id = %L', :'p_vincent')), 0::bigint);
 select test.fails('kan ikke fastgøre person fra anden familie til ønske', format('insert into public.wish_people values (%L, %L)', :'w_maria', :'p_fremmed'));
 
+\echo '--- 6b. Delelinks pr. liste ---'
+reset role;
+select id as p_charlie from public.people where name = 'Charlie' and family_id = :'fid' \gset
+select test.login(:maria);
+insert into public.wishes (family_id, title) values (:'fid', 'Fælles dino (Vincent + Charlie)') returning id as w_vc \gset
+insert into public.wishes (family_id, title) values (:'fid', 'Charlies bog') returning id as w_charlie \gset
+insert into public.wish_people values (:'w_vc', :'p_vincent'), (:'w_vc', :'p_charlie'), (:'w_charlie', :'p_charlie');
+insert into public.events (family_id, name, kind, event_date, person_id, recurring) values (:'fid', 'Marias fødselsdag', 'birthday', '1985-06-20', :'p_maria', true);
+insert into public.events (family_id, name, kind, event_date, person_id, recurring) values (:'fid', 'Vincents fødselsdag', 'birthday', '2017-03-15', :'p_vincent', true);
+
+select test.fails('kan ikke lave listelink til en gæst', format('select public.create_share_link(%L, %L)', :'fid', :'p_mormor'));
+select test.fails('kan ikke lave listelink til person i anden familie', format('select public.create_share_link(%L, %L)', :'fid', :'p_fremmed'));
+select public.create_share_link(:'fid', :'p_vincent') as ltok_v \gset
+select test.login(:mormor);
+select test.fails('gæst kan ikke lave listelinks', format('select public.create_share_link(%L, %L)', :'fid', :'p_vincent'));
+select test.fails('gæst kan ikke se listen over delelinks', format('select * from public.list_share_links(%L)', :'fid'));
+select test.login(:fremmed);
+select test.fails('fremmed kan ikke lave listelink til andres familie', format('select public.create_share_link(%L, %L)', :'fid', :'p_vincent'));
+select test.login(:rasmus);
+select public.create_share_link(:'fid', :'p_charlie') as ltok_c \gset
+select test.eq('voksen (ikke ejer) kan også lave listelinks, og se listen (2 links)', (select count(*) from public.list_share_links(:'fid')), 2::bigint);
+select test.fails('delelink-tabellen kan ikke læses direkte', 'select token from public.share_links');
+
+-- Begrænset gæst G1 via Vincents link
+select test.login('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+select test.eq('link-info viser listens navn', (public.guest_link_info(:'ltok_v')->>'scope_name') || '/' || (public.guest_link_info(:'ltok_v')->>'family_name'), 'Vincent/Familien'::text);
+select public.join_as_guest(:'ltok_v', 'Onkel Hans');
+select test.eq('begrænset gæst ser kun Vincents ønsker (2)', (select count(*) from public.wishes), 2::bigint);
+select test.eq('...ikke Marias, det fælles Maria+Rasmus eller Charlies', (select count(*) from public.wishes where id in (:'w_maria', :'w_fael', :'w_charlie')), 0::bigint);
+select test.eq('ser kun Vincent, sig selv og den, der reserverede (Mormor)', (select string_agg(name, ',' order by name) from public.people), 'Mormor,Onkel Hans,Vincent'::text);
+select test.eq('ser ikke Maria, Rasmus eller Charlie', (select count(*) from public.people where name in ('Maria', 'Rasmus', 'Charlie')), 0::bigint);
+select test.eq('ser kun reservationer på Vincents ønsker', (select count(*) from public.claims), 1::bigint);
+select test.eq('wish_people afslører ikke Charlie på det fælles ønske', (select count(*) from public.wish_people where person_id = :'p_charlie'), 0::bigint);
+select test.eq('ser jul og Vincents fødselsdag, men ikke Marias', (select string_agg(name, ',' order by name) from public.events), 'Jul,Vincents fødselsdag'::text);
+select test.eq('kan reservere det fælles ønske på Vincents liste', test.affected(format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_vc', 'reserved')), 1::bigint);
+select test.fails('kan IKKE reservere på Marias liste', format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_maria', 'reserved'));
+select test.eq('ser ikke guest_lists', (select count(*) from public.guest_lists), 0::bigint);
+select test.fails('kan ikke hente gæstelinket til hele familien', format('select public.get_guest_link(%L)', :'fid'));
+select test.eq('kan se sin egen nedtælling-kolonne', (select count(*) from public.people where id = :'p_vincent' and countdown_event_id is null), 1::bigint);
+
+-- Flere lister: samme enhed bruger Charlies link
+select public.join_as_guest(:'ltok_c', 'ignoreres');
+select test.eq('efter Charlies link ses også hans ønsker (3)', (select count(*) from public.wishes), 3::bigint);
+select test.eq('og Charlie er nu synlig', (select count(*) from public.people where name = 'Charlie'), 1::bigint);
+select public.join_as_guest(:'ltok_c', 'ignoreres');
+reset role;
+select test.eq('samme link igen giver ingen dubletter', (select count(*) from public.guest_lists where guest_id = (select id from public.people where name = 'Onkel Hans')), 2::bigint);
+select test.eq('kun én Onkel Hans oprettet', (select count(*) from public.people where name = 'Onkel Hans'), 1::bigint);
+
+-- Voksne ser hvem der ser hvad
+select test.login(:maria);
+select test.eq('voksen ser hvilke lister en gæst har (2)', (select count(*) from public.guest_lists), 2::bigint);
+select test.eq('voksen ser at gæsten er begrænset', (select sees_all from public.people where name = 'Onkel Hans'), false);
+
+-- Opgradér med familielinket
+select test.login('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+select public.join_as_guest(:'gtok2', 'ignoreres');
+select test.eq('familielinket giver adgang til alt (5 ønsker)', (select count(*) from public.wishes), 5::bigint);
+
+-- Anden begrænset gæst G2: kun Vincent
+select test.login('cccccccc-cccc-cccc-cccc-cccccccccccc');
+select public.join_as_guest(:'ltok_v', 'Tante Lis');
+select test.eq('G2 ser kun Vincents ønsker (2)', (select count(*) from public.wishes), 2::bigint);
+
+-- Slet link: nye kan ikke bruge det, eksisterende beholder adgang
+select test.login(:mormor);
+select test.fails('gæst kan ikke slette delelinks', $$select public.delete_share_link(gen_random_uuid())$$);
+select test.login(:rasmus);
+select id as lid_c from public.list_share_links(:'fid') where scope_person_id = :'p_charlie' \gset
+select public.delete_share_link(:'lid_c');
+select test.login(:fremmed);
+select test.fails('fremmed kan ikke slette andres delelinks', format('select public.delete_share_link(%L)', :'lid_c'));
+select test.login('dddddddd-dddd-dddd-dddd-dddddddddddd');
+select test.fails('slettet delelink virker ikke til nye', format('select public.join_as_guest(%L, %L)', :'ltok_c', 'Ny'));
+select test.login('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+select test.eq('eksisterende gæst beholder adgangen efter sletning', (select count(*) from public.my_memberships()), 1::bigint);
+
+\echo '--- 6c. Nedtælling pr. liste ---'
+select test.login(:maria);
+insert into public.events (family_id, name, kind, event_date, recurring) values (:'fid', 'Familiefest', 'custom', '2027-05-01', false) returning id as ev1 \gset
+select test.eq('voksen kan vælge nedtælling for et barns liste', test.affected(format('update public.people set countdown_event_id = %L where id = %L', :'ev1', :'p_vincent')), 1::bigint);
+select test.eq('ejeren kan vælge for en anden voksen', test.affected(format('update public.people set countdown_event_id = %L where id = %L', :'ev1', :'p_rasmus')), 1::bigint);
+select test.login(:fremmed);
+insert into public.events (family_id, name, kind, event_date) values (:'fid2', 'Anden families fest', 'custom', '2027-01-01') returning id as ev_f \gset
+select test.login(:maria);
+select test.fails('kan ikke vælge en anden families anledning', format('update public.people set countdown_event_id = %L where id = %L', :'ev_f', :'p_vincent'));
+select test.login(:rasmus);
+select test.eq('voksen (ikke ejer) kan ikke ændre en anden voksens liste', test.affected(format('update public.people set countdown_event_id = null where id = %L', :'p_maria')), 0::bigint);
+select test.eq('voksen kan ændre sin egen liste', test.affected(format('update public.people set countdown_event_id = %L where id = %L', :'ev1', :'p_rasmus')), 1::bigint);
+select test.login(:mormor);
+select test.eq('gæst kan ikke ændre nedtælling', test.affected(format('update public.people set countdown_event_id = null where id = %L', :'p_vincent')), 0::bigint);
+select test.login('cccccccc-cccc-cccc-cccc-cccccccccccc');
+select test.eq('begrænset gæst ser listens nedtælling', (select countdown_event_id::text from public.people where id = :'p_vincent'), :'ev1'::text);
+select test.eq('...og kan se den anledning (Familiefest)', (select count(*) from public.events where id = :'ev1'), 1::bigint);
+select test.login(:maria);
+select test.eq('anledning slettes uden at fjerne personen', test.affected(format('delete from public.events where id = %L', :'ev1')), 1::bigint);
+select test.eq('listens nedtælling nulstilles, når anledningen slettes', (select count(*) from public.people where id = :'p_vincent' and countdown_event_id is null), 1::bigint);
+
+\echo '--- 6d. Forslag til forbedringer ---'
+reset role;
+insert into public.platform_admins (user_id, note) values ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'Feedback-admin');
+select test.login(:mormor);
+insert into public.feedback (message, family_id) values ('Super forslag: mørk tilstand', :'fid') returning id as fb1 \gset
+select test.fails('for kort forslag afvises', $$insert into public.feedback (message) values ('x')$$);
+select test.fails('kan ikke angive anden bruger', format('insert into public.feedback (message, user_id) values (%L, %L)', 'Forslag', :maria));
+select test.fails('kan ikke sætte status selv', format('insert into public.feedback (message, status) values (%L, %L)', 'Forslag', 'faerdig'));
+select test.fails('kan ikke sende på vegne af en familie, man ikke er med i', format('insert into public.feedback (message, family_id) values (%L, %L)', 'Forslag', :'fid2'));
+select test.eq('ser sit eget forslag', (select count(*) from public.feedback), 1::bigint);
+select test.login(:rasmus);
+select test.eq('andre ser ikke forslaget', (select count(*) from public.feedback), 0::bigint);
+select test.fails('almindelig bruger kan ikke læse alle forslag', $$select * from public.admin_list_feedback()$$);
+select test.fails('almindelig bruger kan ikke ændre status', format('select public.admin_set_feedback_status(%L, %L)', :'fb1', 'laest'));
+select test.login(:mormor);
+do $$ begin for i in 1..9 loop insert into public.feedback (message) values ('forslag nummer ' || i); end loop; end $$;
+select test.fails('max 10 forslag i døgnet', $$insert into public.feedback (message) values ('nummer elleve')$$);
+select test.login('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
+select test.eq('super admin ser alle forslag (10)', (select count(*) from public.admin_list_feedback()), 10::bigint);
+select test.eq('forslaget viser familie og person', (select family_name || '/' || person_name from public.admin_list_feedback() where id = :'fb1'), 'Familien/Mormor'::text);
+select public.admin_set_feedback_status(:'fb1', 'laest');
+select test.eq('status kan ændres', (select status from public.admin_list_feedback() where id = :'fb1'), 'laest'::text);
+select test.fails('ugyldig status afvises', format('select public.admin_set_feedback_status(%L, %L)', :'fb1', 'slettet'));
+select test.eq('super admin kan ikke læse tabellen direkte (kun via funktion)', (select count(*) from public.feedback), 0::bigint);
+
 \echo '--- 7. Gendannelse efter tabt telefon ---'
 select test.login(:maria);
 select public.create_invite(:'p_maria') as tok_gen \gset

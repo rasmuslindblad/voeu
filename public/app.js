@@ -124,7 +124,7 @@
     const fid = S.fid;
     const [fam, people, wishes, claims, events] = await Promise.all([
       q(sb.from("families").select("id,name").eq("id", fid)),
-      q(sb.from("people").select("id,family_id,name,kind,birthday,is_owner,claimed_at,created_at").eq("family_id", fid)),
+      q(sb.from("people").select("id,family_id,name,kind,birthday,is_owner,claimed_at,created_at,sees_all,countdown_event_id").eq("family_id", fid)),
       q(sb.from("wishes").select("id,family_id,title,url,image,price,note,is_favorite,created_at").eq("family_id", fid)),
       q(sb.from("claims").select("wish_id,status,by_person_id,updated_at")),
       q(sb.from("events").select("id,name,kind,event_date,person_id,recurring").eq("family_id", fid)),
@@ -214,7 +214,9 @@
     root().innerHTML = `<div class="center"><div class="card panel">
       <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
       <h1>Hej!</h1>
-      <p class="lead">Du er inviteret til <b>${esc(info.family_name)}</b>. Her kan du se ønskelisterne og reservere gaver.</p>
+      <p class="lead">${info.scope_name
+        ? `Du er inviteret til <b>${esc(genitive(info.scope_name))} ønskeliste</b> i familien <b>${esc(info.family_name)}</b>. Her kan du se listen og reservere gaver.`
+        : `Du er inviteret til <b>${esc(info.family_name)}</b>. Her kan du se ønskelisterne og reservere gaver.`}</p>
       <form data-form="guest-join" data-token="${esc(token)}">
         <label>Hvad hedder du?<input name="name" type="text" maxlength="60" required autocomplete="given-name" placeholder="Fx Mormor"></label>
         <p class="hint">Dit navn vises, når du reserverer en gave, så de andre kan se, hvem der køber den.</p>
@@ -224,10 +226,13 @@
   }
 
   async function loadGuestLink() {
-    S.guestToken = null;
+    S.guestToken = null; S.shareLinks = []; S.guestLists = [];
     if (!isAdult()) return;
     try { S.guestToken = await q(sb.rpc("get_guest_link", { p_family_id: S.fid })); } catch {}
+    try { S.shareLinks = (await q(sb.rpc("list_share_links", { p_family_id: S.fid }))) || []; } catch {}
+    try { S.guestLists = (await q(sb.from("guest_lists").select("guest_id,list_id"))) || []; } catch {}
   }
+  const shareUrl = (token) => `${location.origin}${location.pathname}#/g/${token}`;
   const guestUrl = () => `${location.origin}${location.pathname}#/g/${S.guestToken}`;
 
   /* --- Forside --- */
@@ -262,7 +267,8 @@
         ${mine ? '<p class="note">🤫 Her skjules, hvad der er reserveret eller købt, så det kan blive en overraskelse.</p>' : ""}
         <ul class="wishes">${wishes.map(wishRow).join("")}</ul>
         ${wishes.length ? "" : `<p class="empty">${cur ? "Her er endnu ingen ønsker." : "Her er ingen personer endnu."}</p>`}
-      </section>`;
+      </section>
+      <div class="foot"><button class="link" data-act="feedback">💡 Forslag til forbedringer</button></div>`;
     if (keepScroll) window.scrollTo(0, y);
     startTick();
   }
@@ -330,11 +336,14 @@
   function upcoming() {
     return S.events.map((e) => ({ e, at: nextOccurrence(e) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
   }
+  // Hver liste (person) har sin egen nedtælling. Standard er jul. Voksne vælger selv.
+  function defaultEvent(list) { return list.find((x) => x.e.kind === "christmas") || list[0]; }
   function chosenEvent() {
     const list = upcoming();
     if (!list.length) return null;
-    const saved = ls.get("voeu_ev_" + S.fid);
-    return list.find((x) => x.e.id === saved) || list.find((x) => x.e.kind === "christmas") || list[0];
+    const p = personById(S.tab);
+    const own = p && p.countdown_event_id && list.find((x) => x.e.id === p.countdown_event_id);
+    return own || defaultEvent(list);
   }
   function startTick() {
     stopTick();
@@ -348,8 +357,11 @@
     const ch = chosenEvent();
     if (!ch) { box.innerHTML = ""; return; }
     const list = upcoming();
-    const sel = list.length > 1
-      ? `<select aria-label="Vælg anledning" data-change="event">${list.map((x) => `<option value="${x.e.id}" ${x.e.id === ch.e.id ? "selected" : ""}>${esc(x.e.name)}</option>`).join("")}</select>`
+    const p = personById(S.tab);
+    const canPick = p && isAdult() && canEditPerson(p) && list.length > 1;
+    const dflt = defaultEvent(list);
+    const sel = canPick
+      ? `<select aria-label="Vælg nedtælling for listen" data-change="event"><option value="" ${p.countdown_event_id ? "" : "selected"}>Standard (${esc(dflt.e.name)})</option>${list.map((x) => `<option value="${x.e.id}" ${x.e.id === p.countdown_event_id ? "selected" : ""}>${esc(x.e.name)}</option>`).join("")}</select>`
       : esc(ch.e.name);
     const now = new Date();
     let ms = ch.at - now;
@@ -360,7 +372,7 @@
     const s = Math.floor(ms / 1e3);
     const u = (n, l) => `<div class="cd"><span class="n">${n}</span><span class="l">${l}</span></div>`;
     // Undgå at nulstille <select> mens den er åben
-    const sig = `${ch.e.id}|${list.length}`;
+    const sig = `${S.tab}|${ch.e.id}|${list.length}|${canPick}`;
     if (box.dataset.sig !== sig) {
       box.dataset.sig = sig;
       box.innerHTML = `${u("", "dage")}${u("", "timer")}${u("", "min")}${u("", "sek")}<div class="cd-cap">til ${sel}</div>`;
@@ -465,7 +477,7 @@
     const owner = S.me.is_owner, adult = isAdult();
     const people = S.people.map((p) => {
       const canInvite = owner && p.kind !== "child";
-      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}${p.birthday ? " · født " + fmtDate(p.birthday) : ""}`;
+      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}${p.birthday ? " · født " + fmtDate(p.birthday) : ""}${p.kind === "guest" && adult ? (p.sees_all ? " · ser alle lister" : " · ser kun " + (S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || "ingen lister")) : ""}`;
       return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${sub}</div></div><div class="acts">
         ${canEditPerson(p) && p.id !== S.me.person_id ? `<button class="btn small" data-act="edit-person" data-id="${p.id}">Redigér</button>` : ""}
         ${canInvite ? `<button class="btn small" data-act="invite" data-id="${p.id}">${p.claimed_at ? "Nyt link" : "Invitér"}</button>` : ""}
@@ -494,7 +506,8 @@
         </section>
 
         ${adult && S.guestToken ? `<section class="card section"><h2>Del med gæster</h2>
-          <p>Send dette link til bedsteforældre, onkler, tanter og andre. De skriver deres navn og kan så se alle lister og reservere gaver. De kan ikke redigere noget.</p>
+          <h3 style="font-size:1.2rem">Hele familien</h3>
+          <p>Gæsten kan se alle lister og reservere gaver. De kan ikke redigere noget.</p>
           <div class="mono">${esc(guestUrl())}</div>
           <div class="dlg-actions">
             <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">Kopiér link</button>
@@ -502,7 +515,18 @@
             <span class="grow"></span>
             ${owner ? '<button class="btn small" data-act="rotate-guest">Lav nyt link</button>' : ""}
           </div>
-          <p class="hint">Kommer linket på afveje, kan ejeren lave et nyt. De, der allerede er med, beholder deres adgang og kan fjernes under Personer.</p>
+          <h3 style="font-size:1.2rem;margin-top:8px">Kun én liste</h3>
+          <p>Giv en gæst adgang til kun én persons ønskeliste. Gæsten ser ikke de andre lister.</p>
+          <div class="rows">${S.shareLinks.map((l) => `<div class="prow"><div class="who"><b>${esc(genitive(personName(l.scope_person_id)))} liste</b></div><div class="acts">
+              <button class="btn small" data-act="copy" data-text="${esc(shareUrl(l.token))}">Kopiér link</button>
+              ${navigator.share ? `<button class="btn small" data-act="share" data-text="${esc(shareUrl(l.token))}">Del …</button>` : ""}
+              <button class="btn small danger" data-act="del-share" data-id="${l.id}">Slet</button></div></div>`).join("") || '<p class="hint">Ingen links til enkelte lister endnu.</p>'}</div>
+          <form data-form="new-share">
+            <label>Lav et link til<select class="field" name="person">${listPeople().map((p) => `<option value="${p.id}">${esc(genitive(p.name))} liste</option>`).join("")}</select></label>
+            <p class="err" data-err></p>
+            <div><button class="btn primary" type="submit">Opret link</button></div>
+          </form>
+          <p class="hint">Kommer et link på afveje, kan det slettes. De, der allerede er med, beholder deres adgang og kan fjernes under Personer.</p>
         </section>` : ""}
 
         <section class="card section"><h2>Personer</h2>
@@ -538,6 +562,11 @@
             <p class="hint" style="margin-top:6px">Gem linket et sikkert sted. Mister du din telefon, kan du åbne det på en ny enhed. Det virker kun én gang.</p></div>
           <div><button class="btn small danger" data-act="delete-family">Slet familien og alle data</button></div>
         </section>` : ""}
+
+        <section class="card section"><h2>Forslag til forbedringer</h2>
+          <p>Mangler du noget, eller er noget besværligt? Skriv det her, så kommer det med på listen over idéer.</p>
+          <div><button class="btn" data-act="feedback">💡 Send et forslag</button></div>
+        </section>
 
         <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
       </div>`;
@@ -577,6 +606,31 @@
     $("#dlg").showModal();
   }
 
+  /* ---------- Forslag til forbedringer ---------- */
+  function openFeedback() {
+    $("#dlg").innerHTML = `<form class="card dlg" data-form="feedback">
+      <h3>Forslag til forbedringer</h3>
+      <p>Hvad kunne gøre Voeu bedre? Skriv frit: en idé, noget der driller, eller noget du savner.</p>
+      <label>Dit forslag<textarea name="message" rows="6" maxlength="2000" required minlength="3" placeholder="Fx: Det ville være fedt, hvis …"></textarea></label>
+      <p class="hint">Dit navn og din familie sendes med, så vi kan spørge ind, hvis noget er uklart.</p>
+      <p class="err" data-err></p>
+      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Send</button></div>
+    </form>`;
+    $("#dlg").showModal();
+    $("#dlg [name=message]").focus();
+  }
+  async function sendFeedback(form) {
+    const message = form.message.value.trim();
+    const row = await q(sb.from("feedback").insert({ message, family_id: S.fid || null }).select("id").single());
+    $("#dlg").close();
+    toast("Tak for dit forslag! 🙏");
+    // Giv besked til ejeren af appen (valgfrit; virker kun hvis den er sat op på serveren)
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      fetch("/api/feedback-notify", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ id: row.id }) }).catch(() => {});
+    } catch {}
+  }
+
   function showLink(title, token, who) {
     const url = `${location.origin}${location.pathname}#/join/${token}`;
     $("#dlg").innerHTML = `<div class="card dlg"><h3>${esc(title)}</h3>
@@ -591,6 +645,7 @@
   /* ---------- Super admin (support) ---------- */
   async function renderAdmin() {
     const isAdmin = await q(sb.rpc("is_platform_admin"));
+    S.feedback = isAdmin ? ((await q(sb.rpc("admin_list_feedback"))) || []) : [];
     if (!isAdmin) {
       root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
       return;
@@ -600,7 +655,16 @@
         <form data-form="admin-find"><label>Familie- eller personnavn<input name="q" type="text" minlength="2" required></label><p class="err" data-err></p><button class="btn primary" type="submit">Søg</button></form>
         <div id="admin-results" class="rows"></div>
         <p class="hint">Alle søgninger og nye links logges.</p>
-      </section></div>`;
+      </section>
+      <section class="card section" id="fb-section"><h2>Forslag fra brugerne</h2><div id="fb-body">${feedbackHtml()}</div></section></div>`;
+  }
+
+  function feedbackHtml() {
+    const rows = S.feedback || [];
+    return `<div class="rows">${rows.map((r) => `<div class="prow" style="align-items:flex-start"><div class="who"><b>${esc(r.person_name || "Ukendt")}</b> <span class="sub">· ${esc(r.family_name || "ingen familie")} · ${esc(String(r.created_at).slice(0, 10))}</span>
+          <div style="white-space:pre-wrap;margin-top:4px">${esc(r.message)}</div></div>
+          <div class="acts" style="flex-direction:column">${["ny", "laest", "faerdig"].map((st) => `<button class="btn small ${r.status === st ? "primary" : ""}" data-act="fb-status" data-id="${r.id}" data-status="${st}">${{ ny: "Ny", laest: "Læst", faerdig: "Færdig" }[st]}</button>`).join("")}</div></div>`).join("") || '<p class="hint">Ingen forslag endnu.</p>'}</div>
+      ${rows.length ? '<div><button class="btn small" data-act="fb-copy">Kopiér alle forslag</button></div>' : ""}`;
   }
 
   /* ---------- Hændelser ---------- */
@@ -658,6 +722,25 @@
         if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
       case "edit-person": return openProfileDialog(id);
+      case "feedback": return openFeedback();
+      case "del-share":
+        if (!confirm("Slet linket? Nye gæster kan ikke bruge det. Dem, der allerede er med, beholder deres adgang.")) return;
+        await attempt(async () => { await q(sb.rpc("delete_share_link", { p_id: id })); await loadGuestLink(); renderSettings(); toast("Linket er slettet"); });
+        return;
+      case "fb-status": {
+        await attempt(async () => {
+          await q(sb.rpc("admin_set_feedback_status", { p_id: id, p_status: el.dataset.status }));
+          S.feedback = (await q(sb.rpc("admin_list_feedback"))) || [];
+          const body = $("#fb-body"); if (body) body.innerHTML = feedbackHtml();   // kun listen opdateres, så søgeresultater bliver stående
+        });
+        return;
+      }
+      case "fb-copy": {
+        const rows = S.feedback || [];
+        const text = rows.map((r) => `- [${r.status}] ${r.person_name || "?"} (${r.family_name || "?"}), ${String(r.created_at).slice(0, 10)}: ${r.message}`).join("\n");
+        try { await navigator.clipboard.writeText(text); toast("Alle forslag er kopieret ✓"); } catch { prompt("Kopiér herfra:", text); }
+        return;
+      }
       case "rotate-guest":
         if (!confirm("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen.")) return;
         await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderSettings(); toast("Nyt link lavet ✓"); });
@@ -676,7 +759,15 @@
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.dataset.change === "family") { ls.set("voeu_fid", t.value); S.fid = t.value; S.tab = null; route(); }
-    if (t.dataset.change === "event") { ls.set("voeu_ev_" + S.fid, t.value); const b = $("#countdown"); if (b) { b.dataset.sig = ""; paintCountdown(); } }
+    if (t.dataset.change === "event") {
+      const p = personById(S.tab);
+      if (!p) return;
+      const prev = p.countdown_event_id;
+      p.countdown_event_id = t.value || null;
+      const b = $("#countdown"); if (b) { b.dataset.sig = ""; paintCountdown(); }
+      attempt(() => q(sb.from("people").update({ countdown_event_id: t.value || null }).eq("id", p.id).select("id")))
+        .then((ok) => { if (ok === undefined) { p.countdown_event_id = prev; const bb = $("#countdown"); if (bb) { bb.dataset.sig = ""; paintCountdown(); } } });
+    }
   });
 
   document.addEventListener("submit", async (e) => {
@@ -700,6 +791,12 @@
         await loadMemberships(); await loadFamily();
         toast("Gemt ✓");
         return renderSettings();
+      }
+      if (kind === "feedback") return sendFeedback(f);
+      if (kind === "new-share") {
+        await q(sb.rpc("create_share_link", { p_family_id: S.fid, p_scope_person_id: f.person.value }));
+        await loadGuestLink(); renderSettings(); toast("Linket er oprettet ✓");
+        return;
       }
       if (kind === "guest-join") {
         const r = await q(sb.rpc("join_as_guest", { p_token: f.dataset.token, p_name: f.name.value }));

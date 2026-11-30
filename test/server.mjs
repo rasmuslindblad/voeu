@@ -103,6 +103,7 @@ if (process.env.CSP) {
   CSP = (toml.match(/Content-Security-Policy\s*=\s*"([^"]+)"/) || [])[1] || "";
   console.log("CSP aktiv:", CSP ? "ja" : "NEJ (ikke fundet)");
 }
+const NOTIFIED = [];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".json": "application/json" };
 
 http.createServer(async (req, res) => {
@@ -119,6 +120,13 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify(out));
     }
+    // Test-erstatning for beskedfunktionen: husker kaldene, så testen kan se dem
+    if (url.pathname === "/api/feedback-notify" && req.method === "POST") {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      NOTIFIED.push({ auth: !!req.headers.authorization, body: Buffer.concat(chunks).toString() });
+      res.writeHead(204); return res.end();
+    }
+    if (url.pathname === "/__notified") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(NOTIFIED)); }
     if (url.pathname === "/api/meta") {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ title: "Hentet titel", image: "", price: "249", note: "Farve: Sort · Str.: 42" }));

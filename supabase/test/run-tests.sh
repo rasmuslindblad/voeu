@@ -9,4 +9,5 @@ psql -v ON_ERROR_STOP=1 -q -d $DB -f stub.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../001_schema.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../002_platform_admin.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../003_guest_link.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../004_share_links_countdown_feedback.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f rls_test.sql 2>&1
