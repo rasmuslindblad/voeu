@@ -563,7 +563,7 @@
 
 
 
-        <section class="card section"><h2>Personer</h2>
+        ${S.me.kind !== "guest" ? `<section class="card section"><h2>Personer</h2>
           <div class="rows">${people}</div>
           ${adult ? `<form data-form="add-person" class="rows">
             <h3 style="font-size:1.2rem">Tilføj person</h3>
@@ -587,7 +587,7 @@
             <p class="err" data-err></p>
             <button class="btn primary" type="submit">Tilføj</button>
           </form>` : ""}
-        </section>
+        </section>` : ""}
 
         ${owner ? `<section class="card section"><h2>Familie</h2>
           <form data-form="rename-family"><label>Familiens navn<input name="name" type="text" maxlength="80" required value="${esc(S.family.name)}"></label>

@@ -102,6 +102,7 @@ const invite = async (name) => {
   return link;
 };
 const linkRasmus = await invite("Rasmus");
+check("voksne ser personer og anledninger under indstillinger", (await has(A.page, "Personer", ".page")) && (await has(A.page, "Anledninger", ".page")));
 check("indstillinger indeholder ikke længere delelinks", !(await has(A.page, "Del med gæster", ".page")));
 await home(A.page);
 // "Del" har sin egen, tydelige knap ved siden af indstillinger
@@ -195,6 +196,9 @@ check("gæst ser ingen 'tilføj person' i indstillinger", (await B.page.locator(
 check("gæst ser ingen invitér-knapper", (await B.page.locator("[data-act=invite]").count()) === 0);
 check("gæst kan rette sit navn men har ingen fødselsdag", (await B.page.locator("form[data-form=my-profile] [name=name]").count()) === 1 && (await B.page.locator("form[data-form=my-profile] [name=birthday]").count()) === 0);
 check("gæst ser ikke gæstelinket", !(await has(B.page, "Del med gæster")));
+const bSide = await B.page.locator(".page").innerText();
+check("gæst ser hverken personer eller anledninger under indstillinger", !/Personer|Anledninger|Rasmus|Vincent|Jul/.test(bSide), bSide.replace(/\n/g, " ").slice(0, 160));
+check("...men kan stadig rette sit navn og sende forslag", bSide.includes("Dit navn") && bSide.includes("Forslag til forbedringer"));
 
 /* ---------------- Skjult status ---------------- */
 await A.page.goto(BASE);
@@ -298,6 +302,7 @@ await G.page.waitForSelector(".page");
 const gSide = await G.page.locator(".page").innerText();
 check("begrænset gæst ser hverken Maria eller Rasmus", !/Maria|Rasmus/.test(gSide), gSide.replace(/\n/g, " ").slice(0, 200));
 check("...og ikke Marias fødselsdag", !gSide.includes("Fødselsdag – Maria"));
+check("begrænset gæst ser heller ikke personer og anledninger", !/Personer|Anledninger/.test(gSide));
 check("...og ikke delelinkene", !gSide.includes("Del med gæster"));
 await G.page.click("[data-act=home]");
 
