@@ -143,6 +143,7 @@ a.main:hover .wtitle { color: var(--green); }
 .btn.wide { width: 100%; padding: 12px 18px; font-size: 1rem; }
 .btn:disabled { opacity: .55; cursor: default; }
 .legal { font-size: .78rem; color: var(--ink-soft); text-align: center; margin-top: 8px; }
+.legal .link { padding: 0; font-size: inherit; }
 .legal a, .hint a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .foot { text-align: center; padding: 6px 16px 36px; }
 .link { all: unset; cursor: pointer; color: var(--ink-soft); font-size: .85rem; padding: 6px 12px; text-decoration: underline; text-underline-offset: 3px; }

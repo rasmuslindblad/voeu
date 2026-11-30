@@ -34,6 +34,7 @@
             const u = uid();
             return { data: { session: u ? { access_token: "shim", user: { id: u } } : null } };
           },
+          async signOut() { localStorage.removeItem("shim_uid"); return { error: null }; },
           async signInAnonymously() {
             const u = crypto.randomUUID();
             localStorage.setItem("shim_uid", u);

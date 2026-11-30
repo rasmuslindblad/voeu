@@ -452,6 +452,44 @@ await A.page.waitForSelector("[data-act=export-data]");
 check("ejeren kan hente sine data", true);
 check("ejeren har ikke 'forlad familien' (kun slet familien)", (await A.page.locator("[data-act=leave-family]").count()) === 0);
 
+/* ---------------- Log ud ---------------- */
+// Advarslen afhænger af rollen
+await C.page.goto(BASE);
+await C.page.waitForSelector(".tabs");
+await C.page.click(".foot [data-act=logout]");
+check("voksen advares: kræver nyt personligt link fra ejeren", await has(C.page, "nyt personligt link fra ejeren", "#dlg"));
+check("voksen (ikke ejer) kan ikke lave gendannelseslink selv", (await C.page.locator("#dlg [data-act=recovery-link]").count()) === 0);
+await C.page.click("#dlg [data-act=close]");
+check("annullér logger ikke ud", await C.page.locator(".tabs").isVisible());
+await G.page.goto(BASE);
+await G.page.waitForSelector(".tabs");
+await G.page.click("[data-act=settings]");
+await G.page.waitForSelector("[data-act=logout]");
+await G.page.click("[data-act=logout]");
+check("gæst får besked om, at gæstelinket giver adgang igen", await has(G.page, "gæstelinket", "#dlg"));
+await G.page.click("#dlg [data-act=close]");
+
+// Ejeren: lav gendannelseslink, log ud, kom ind igen med linket
+await home(A.page);
+const uidFoer = await A.page.evaluate(() => localStorage.getItem("shim_uid"));
+await shot(A.page, "12-forside-bund");
+await A.page.click(".foot [data-act=logout]");
+check("ejeren tilbydes et gendannelseslink før log ud", await has(A.page, "gendannelseslink", "#dlg"));
+await A.page.click("#dlg [data-act=recovery-link]");
+await A.page.waitForSelector("#recovery-url");
+const gendan = (await txt(A.page, "#recovery-url")).trim();
+await shot(A.page, "11-logud-dialog");
+check("gendannelseslink oprettet", /#\/join\/[0-9a-f]{64}$/.test(gendan), gendan);
+await A.page.click("#dlg [data-act=logout-confirm]");
+await A.page.waitForSelector("form[data-form=create-family]");
+check("efter log ud er enheden ny og uden adgang (velkomstskærm)", true);
+check("lokale valg er ryddet ved log ud", (await A.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("voeu_")).length)) === 0);
+check("enheden har fået et nyt, anonymt id", (await A.page.evaluate(() => localStorage.getItem("shim_uid"))) !== uidFoer);
+await A.page.goto(gendan);
+await A.page.waitForSelector(".tabs");
+check("gendannelseslinket giver ejeren adgang igen", (await txt(A.page, ".me .who")).trim() === "Maria" && (await A.page.locator("[data-act=share-page]").count()) === 1);
+check("...som ejer (kan se alle lister og Del-knappen)", (await tabs(A.page)).join() === "Maria,Rasmus,Vincent", (await tabs(A.page)).join());
+
 /* ---------------- Sletning ---------------- */
 A.page.removeAllListeners("dialog");
 A.page.on("dialog", (d) => d.accept("Familien Hansen"));

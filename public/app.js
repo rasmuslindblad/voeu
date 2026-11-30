@@ -284,7 +284,7 @@
         ${wishes.length ? "" : `<p class="empty">${cur ? "Her er endnu ingen ønsker." : "Her er ingen personer endnu."}</p>`}
       </section>
       <div class="foot"><button class="link" data-act="feedback">💡 Forslag til forbedringer</button>
-        <p class="legal"><a href="privatliv.html" target="_blank" rel="noopener">Privatliv</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a></p></div>`;
+        <p class="legal"><a href="privatliv.html" target="_blank" rel="noopener">Privatliv</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a> · <button class="link" data-act="logout">Log ud</button></p></div>`;
     if (keepScroll) window.scrollTo(0, y);
     startTick();
   }
@@ -568,6 +568,7 @@
           <p class="hint">Enheds-id (giv det kun til support, hvis du bliver bedt om det):</p>
           <div class="mono">${esc(S.uid)}</div>
           <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
+          <div><button class="btn small danger" data-act="logout">Log ud af denne enhed</button></div>
         </section>
 
 
@@ -657,6 +658,29 @@
       <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Gem</button></div>
     </form>`;
     $("#dlg").showModal();
+  }
+
+  /* ---------- Log ud ---------- */
+  // Der er ingen adgangskode: efter log ud er enheden ny og ukendt og kan kun komme ind igen med et link.
+  function openLogoutDialog() {
+    const owner = S.me && S.me.is_owner;
+    const kind = S.me && S.me.kind;
+    const msg = owner
+      ? "Når du logger ud, har denne enhed ikke længere adgang. Du kommer kun ind igen med et personligt <b>gendannelseslink</b>. Lav og gem det først."
+      : kind === "adult"
+        ? "Når du logger ud, har denne enhed ikke længere adgang. Du skal bruge et <b>nyt personligt link fra ejeren</b> for at komme ind igen."
+        : "Når du logger ud, kan du komme ind igen med gæstelinket, men som en ny gæst. Vil du i stedet slette dine oplysninger, så vælg <i>Forlad familien</i> under Indstillinger.";
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>Log ud?</h3>
+      <p>${msg}</p>
+      ${owner ? '<div id="logout-link"><button class="btn" data-act="recovery-link">Lav gendannelseslink</button></div>' : ""}
+      <div class="dlg-actions"><span class="grow"></span><button class="btn" data-act="close">Annullér</button><button class="btn danger" data-act="logout-confirm">Log ud</button></div></div>`;
+    $("#dlg").showModal();
+  }
+  async function doLogout() {
+    try { await sb.auth.signOut(); } catch {}
+    try { Object.keys(localStorage).filter((k) => k.startsWith("voeu_")).forEach((k) => localStorage.removeItem(k)); } catch {}
+    location.hash = "#/";
+    location.reload();
   }
 
   /* ---------- Mine data (indsigt og portabilitet) ---------- */
@@ -803,6 +827,18 @@
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
       case "edit-person": return openProfileDialog(id);
       case "export-data": return attempt(exportMyData);
+      case "logout": return openLogoutDialog();
+      case "logout-confirm": return doLogout();
+      case "recovery-link": {
+        const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: S.me.person_id })));
+        if (token) {
+          const url = `${location.origin}${location.pathname}#/join/${token}`;
+          $("#logout-link").innerHTML = `<div class="mono" id="recovery-url">${esc(url)}</div>
+            <div class="dlg-actions" style="margin-top:8px"><button class="btn primary" data-act="copy" data-text="${esc(url)}">Kopiér link</button></div>
+            <p class="hint">Gem linket et sikkert sted. Det virker kun én gang, og et nyt link erstatter dette.</p>`;
+        }
+        return;
+      }
       case "leave-family":
         if (!confirm("Forlad familien og slet dine oplysninger? Det kan ikke fortrydes. Du skal have et nyt link for at komme tilbage.")) return;
         await attempt(async () => { await q(sb.rpc("leave_family", { p_family_id: S.fid })); ls.set("voeu_fid", ""); S.fid = null; location.hash = "#/"; toast("Du har forladt familien"); await route(); });
