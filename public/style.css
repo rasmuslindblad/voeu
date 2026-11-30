@@ -61,6 +61,11 @@ p { margin: 0; }
 .me:hover, .me:focus-visible { background: rgba(31, 75, 58, .08); border-color: var(--line); }
 .me .who { font-weight: 500; font-size: 1rem; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .me .gear { flex: none; }
+.topacts { display: flex; align-items: center; gap: 6px; }
+.sharebtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px 9px 14px; border-radius: 999px; background: var(--green); color: #fff; font-weight: 500; font-size: 1rem; box-shadow: 0 2px 6px -2px rgba(31, 75, 58, .5); transition: background .15s, transform .1s; }
+.sharebtn:hover, .sharebtn:focus-visible { background: var(--green-d); }
+.sharebtn:active { transform: scale(.97); }
+.sharebtn .shareicon { flex: none; }
 .famtitle { font-family: var(--serif); font-weight: 600; font-size: clamp(2.2rem, 8vw, 3.2rem); line-height: 1.05; color: var(--green); margin: 4px 0 6px; padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
 .famsel { font: inherit; font-family: var(--serif); font-weight: 600; font-size: inherit; line-height: inherit; color: inherit; background: transparent; border: 0; text-align: center; text-align-last: center; cursor: pointer; max-width: 100%; }
 .iconbtn { all: unset; cursor: pointer; font-size: 1.4rem; padding: 6px 12px; border-radius: 999px; color: var(--ink-soft); }
@@ -185,6 +190,10 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 #toast.bad { background: var(--red); }
 
 @media (max-width: 520px) {
+  .topacts { gap: 2px; }
+  .sharebtn { padding: 8px 14px 8px 11px; }
+  .me { padding: 6px 8px 6px 10px; gap: 6px; }
+  .me .who { max-width: 24vw; }
   .sheet { padding: 18px 14px 8px; margin-left: 10px; margin-right: 10px; }
   .cd .n { font-size: 2rem; }
   .countdown { gap: 6px 14px; }

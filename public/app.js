@@ -21,6 +21,8 @@
   const genitive = (name) => (/[sxz]$/i.test(name) ? name + "'" : name + "s");
   const KIND = { adult: "Voksen", child: "Barn", guest: "Gæst" };
   // Indstillings-ikon (tandhjul), tegnet som SVG så det ser ens ud på alle enheder
+  // Ikon til "Del" (tre punkter forbundet med streger)
+  const SHARE = '<svg class="shareicon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
   const GEAR = '<svg class="gear" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
   let toastTimer;
@@ -92,6 +94,7 @@
     if (h.startsWith("g/")) return "guest";
     if (h === "admin") return "admin";
     if (h === "settings") return "settings";
+    if (h === "share") return "share";
     return "home";
   };
 
@@ -105,7 +108,8 @@
       if (r === "admin") return await renderAdmin();
       if (!S.memberships.length) return renderWelcome();
       await loadFamily();
-      if (r === "settings") { await loadGuestLink(); return renderSettings(); }
+      if (r === "settings") return renderSettings();
+      if (r === "share") { if (!isAdult()) { location.hash = "#/"; return; } await loadGuestLink(); return renderShare(); }
       return renderHome();
     } catch (e) {
       renderFatal(nice(e));
@@ -148,7 +152,7 @@
   }
 
   async function refresh() {
-    try { await loadFamily(); const r = currentRoute(); if (r === "home") renderHome(true); if (r === "settings") { await loadGuestLink(); renderSettings(); } }
+    try { await loadFamily(); const r = currentRoute(); if (r === "home") renderHome(true); if (r === "settings") renderSettings(); if (r === "share") { await loadGuestLink(); renderShare(); } }
     catch (e) { toast(nice(e), true); }
   }
 
@@ -253,7 +257,10 @@
       <header class="top">
         <div class="topbar">
           <span class="brand">Voeu<i>✦</i></span>
-          <button class="me" data-act="settings" aria-label="Indstillinger for ${esc(S.me.person_name)}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
+          <div class="topacts">
+            ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="Del ønskelisterne">${SHARE}<span>Del</span></button>` : ""}
+            <button class="me" data-act="settings" aria-label="Indstillinger for ${esc(S.me.person_name)}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
+          </div>
         </div>
         <h1 class="famtitle">${switcher}</h1>
         <div id="countdown" class="countdown"></div>
@@ -472,10 +479,59 @@
   /* ---------- Reservation / køb ---------- */
   const setClaim = (fn) => attempt(async () => { await fn(); await refresh(); });
 
+  /* ---------- Del (kun voksne) ---------- */
+  function renderShare() {
+    const owner = S.me.is_owner;
+    if (!S.guestToken) {
+      root().innerHTML = '<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="err" role="alert">Kunne ikke hente delelinkene. Prøv igen.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>';
+      return;
+    }
+    const guests = S.people.filter((p) => p.kind === "guest").map((p) => {
+      const scope = p.sees_all ? "ser alle lister" : "ser kun " + (S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || "ingen lister");
+      return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">Gæst · ${esc(scope)}</div></div><div class="acts">
+        ${owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">Fjern</button>` : ""}</div></div>`;
+    }).join("");
+    root().innerHTML = `
+      <div class="page">
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Del</h1></div>
+        <p class="lead" style="color:var(--ink-soft)">Del ønskelisterne med familie og venner. Gæster kan se og reservere, men ikke redigere.</p>
+        <section class="card section"><h2>Del med gæster</h2>
+          <h3 style="font-size:1.2rem">Hele familien</h3>
+          <p>Gæsten kan se alle lister og reservere gaver. De kan ikke redigere noget.</p>
+          <div class="mono">${esc(guestUrl())}</div>
+          <div class="dlg-actions">
+            <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">Kopiér link</button>
+            ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(guestUrl())}">Del …</button>` : ""}
+            <span class="grow"></span>
+            ${owner ? '<button class="btn small" data-act="rotate-guest">Lav nyt link</button>' : ""}
+          </div>
+          <h3 style="font-size:1.2rem;margin-top:8px">Kun én liste</h3>
+          <p>Giv en gæst adgang til kun én persons ønskeliste. Gæsten ser ikke de andre lister.</p>
+          <div class="rows">${S.shareLinks.map((l) => `<div class="prow"><div class="who"><b>${esc(genitive(personName(l.scope_person_id)))} liste</b></div><div class="acts">
+              <button class="btn small" data-act="copy" data-text="${esc(shareUrl(l.token))}">Kopiér link</button>
+              ${navigator.share ? `<button class="btn small" data-act="share" data-text="${esc(shareUrl(l.token))}">Del …</button>` : ""}
+              <button class="btn small danger" data-act="del-share" data-id="${l.id}">Slet</button></div></div>`).join("") || '<p class="hint">Ingen links til enkelte lister endnu.</p>'}</div>
+          <form data-form="new-share">
+            <label>Lav et link til<select class="field" name="person">${listPeople().map((p) => `<option value="${p.id}">${esc(genitive(p.name))} liste</option>`).join("")}</select></label>
+            <p class="err" data-err></p>
+            <div><button class="btn primary" type="submit">Opret link</button></div>
+          </form>
+          <p class="hint">Kommer et link på afveje, kan det slettes. De, der allerede er med, beholder deres adgang og kan fjernes herunder under "Hvem har adgang".</p>
+        </section>
+
+        <section class="card section"><h2>Hvem har adgang</h2>
+          <div class="rows">${guests || '<p class="hint">Ingen gæster endnu. Del et link ovenfor, så dukker de op her.</p>'}</div>
+          ${owner ? '<p class="hint">Som ejer kan du fjerne en gæst. Så mister vedkommende adgangen.</p>' : ""}
+        </section>
+
+        <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
+      </div>`;
+  }
+
   /* ---------- Indstillinger ---------- */
   function renderSettings() {
     const owner = S.me.is_owner, adult = isAdult();
-    const people = S.people.map((p) => {
+    const people = S.people.filter((p) => p.kind !== "guest").map((p) => {
       const canInvite = owner && p.kind !== "child";
       const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}${p.birthday ? " · født " + fmtDate(p.birthday) : ""}${p.kind === "guest" && adult ? (p.sees_all ? " · ser alle lister" : " · ser kun " + (S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || "ingen lister")) : ""}`;
       return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${sub}</div></div><div class="acts">
@@ -505,29 +561,7 @@
           <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
         </section>
 
-        ${adult && S.guestToken ? `<section class="card section"><h2>Del med gæster</h2>
-          <h3 style="font-size:1.2rem">Hele familien</h3>
-          <p>Gæsten kan se alle lister og reservere gaver. De kan ikke redigere noget.</p>
-          <div class="mono">${esc(guestUrl())}</div>
-          <div class="dlg-actions">
-            <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">Kopiér link</button>
-            ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(guestUrl())}">Del …</button>` : ""}
-            <span class="grow"></span>
-            ${owner ? '<button class="btn small" data-act="rotate-guest">Lav nyt link</button>' : ""}
-          </div>
-          <h3 style="font-size:1.2rem;margin-top:8px">Kun én liste</h3>
-          <p>Giv en gæst adgang til kun én persons ønskeliste. Gæsten ser ikke de andre lister.</p>
-          <div class="rows">${S.shareLinks.map((l) => `<div class="prow"><div class="who"><b>${esc(genitive(personName(l.scope_person_id)))} liste</b></div><div class="acts">
-              <button class="btn small" data-act="copy" data-text="${esc(shareUrl(l.token))}">Kopiér link</button>
-              ${navigator.share ? `<button class="btn small" data-act="share" data-text="${esc(shareUrl(l.token))}">Del …</button>` : ""}
-              <button class="btn small danger" data-act="del-share" data-id="${l.id}">Slet</button></div></div>`).join("") || '<p class="hint">Ingen links til enkelte lister endnu.</p>'}</div>
-          <form data-form="new-share">
-            <label>Lav et link til<select class="field" name="person">${listPeople().map((p) => `<option value="${p.id}">${esc(genitive(p.name))} liste</option>`).join("")}</select></label>
-            <p class="err" data-err></p>
-            <div><button class="btn primary" type="submit">Opret link</button></div>
-          </form>
-          <p class="hint">Kommer et link på afveje, kan det slettes. De, der allerede er med, beholder deres adgang og kan fjernes under Personer.</p>
-        </section>` : ""}
+
 
         <section class="card section"><h2>Personer</h2>
           <div class="rows">${people}</div>
@@ -685,6 +719,7 @@
       case "reload": return location.reload();
       case "home": if ($("#dlg").open) $("#dlg").close(); if (location.hash && location.hash !== "#/") location.hash = "#/"; else route(); return;
       case "settings": location.hash = "#/settings"; return;
+      case "share-page": location.hash = "#/share"; return;
       case "close": return $("#dlg").close();
       case "tab": S.tab = id; ls.set("voeu_tab_" + S.fid, id); return renderHome();
       case "new-wish": return openWishDialog(null);
@@ -725,7 +760,7 @@
       case "feedback": return openFeedback();
       case "del-share":
         if (!confirm("Slet linket? Nye gæster kan ikke bruge det. Dem, der allerede er med, beholder deres adgang.")) return;
-        await attempt(async () => { await q(sb.rpc("delete_share_link", { p_id: id })); await loadGuestLink(); renderSettings(); toast("Linket er slettet"); });
+        await attempt(async () => { await q(sb.rpc("delete_share_link", { p_id: id })); await loadGuestLink(); renderShare(); toast("Linket er slettet"); });
         return;
       case "fb-status": {
         await attempt(async () => {
@@ -743,7 +778,7 @@
       }
       case "rotate-guest":
         if (!confirm("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen.")) return;
-        await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderSettings(); toast("Nyt link lavet ✓"); });
+        await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderShare(); toast("Nyt link lavet ✓"); });
         return;
       case "del-event": return setClaim(() => q(sb.from("events").delete().eq("id", id)));
       case "delete-family": {
@@ -795,7 +830,7 @@
       if (kind === "feedback") return sendFeedback(f);
       if (kind === "new-share") {
         await q(sb.rpc("create_share_link", { p_family_id: S.fid, p_scope_person_id: f.person.value }));
-        await loadGuestLink(); renderSettings(); toast("Linket er oprettet ✓");
+        await loadGuestLink(); renderShare(); toast("Linket er oprettet ✓");
         return;
       }
       if (kind === "guest-join") {

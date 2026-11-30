@@ -3,6 +3,7 @@
 Ønskelister for familien. Ingen login, ingen reklamer. Hver person har en liste; alle andre i familien kan se, hvad der er reserveret eller købt, undtagen den, ønsket er til.
 
 - **Familier og invitationer:** Én opretter familien. Voksne inviteres med personlige engangslinks.
+- **Del-knap:** Voksne har en egen knap, **Del**, ved siden af indstillinger. Siden samler familielinket, linkene til enkelte lister og en oversigt over, hvem der har adgang.
 - **Gæster via delelinks:** Bedsteforældre, onkler og tanter får et link, skriver deres navn og kan se lister og reservere gaver. Linket kan gælde **hele familien** eller **kun én persons liste** (flere kan lægges sammen). Den begrænsede adgang håndhæves i databasen. Voksne laver og sletter links; ejeren kan lave et nyt familielink og fjerne gæster.
 - **Nedtælling pr. liste:** Hver liste har sin egen nedtælling (standard jul; voksne vælger selv, fx en fødselsdag). Gæster ser listens nedtælling.
 - **Forslag til forbedringer:** Alle kan sende forslag. Super admin læser dem på `#/admin`, og kan få dem som besked på telefonen (se nedenfor).
@@ -54,7 +55,7 @@ Et nyt magisk link gør, at det gamle holder op med at virke. Der gemmes kun et 
 # Databasen og adgangsreglerne (142 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (99 kontroller, inkl. CSP).
+# Hele appen i en rigtig browser mod lokal Postgres (108 kontroller, inkl. CSP).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)

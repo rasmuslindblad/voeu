@@ -101,11 +101,19 @@ const invite = async (name) => {
   await A.page.click("[data-act=close]");
   return link;
 };
-const gaesteBox = A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) });
-const linkMormor = (await gaesteBox.locator(".mono").innerText()).trim();   // delelink til gæster
-await A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) }).scrollIntoViewIfNeeded();
-await shot(A.page, "6-gaestelink");
 const linkRasmus = await invite("Rasmus");
+check("indstillinger indeholder ikke længere delelinks", !(await has(A.page, "Del med gæster", ".page")));
+await home(A.page);
+// "Del" har sin egen, tydelige knap ved siden af indstillinger
+const delBox = await A.page.locator("[data-act=share-page]").boundingBox();
+const setBox = await A.page.locator("[data-act=settings]").boundingBox();
+check("Del-knappen står ved siden af indstillinger (samme række, til venstre for dem)", !!delBox && !!setBox && Math.abs(delBox.y + delBox.height / 2 - (setBox.y + setBox.height / 2)) < 12 && delBox.x + delBox.width <= setBox.x + 2, JSON.stringify([delBox, setBox]));
+check("Del-knappen er tydelig (ikon og teksten 'Del')", (await A.page.locator("[data-act=share-page] svg").count()) === 1 && (await txt(A.page, "[data-act=share-page]")).trim() === "Del");
+await A.page.click("[data-act=share-page]");
+const gaesteBox = A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) });
+await gaesteBox.waitFor();
+const linkMormor = (await gaesteBox.locator(".mono").innerText()).trim();   // delelink til gæster
+await shot(A.page, "6-gaestelink");
 check("gæstelink og personligt link oprettet", /#\/g\/[0-9a-f]{64}$/.test(linkMormor) && /#\/join\/[0-9a-f]{64}$/.test(linkRasmus), linkMormor);
 
 // Ønsker
@@ -165,6 +173,10 @@ await B.page.waitForSelector(".tabs");
 check("gæst kommer ind via delelinket uden login", true);
 check("gæst har ingen egen liste (faner: Maria, Rasmus, Vincent)", (await tabs(B.page)).join() === "Maria,Rasmus,Vincent", (await tabs(B.page)).join());
 check("gæst kan ikke oprette ønsker", (await B.page.locator("[data-act=new-wish]").count()) === 0);
+check("gæst har ingen Del-knap", (await B.page.locator("[data-act=share-page]").count()) === 0);
+await B.page.evaluate(() => { location.hash = "#/share"; });
+await B.page.waitForSelector(".tabs");
+check("gæst kan ikke åbne Del-siden (sendes til forsiden)", !(await has(B.page, "Del med gæster")));
 check("gæst kan ikke redigere eller stjernemarkere", (await B.page.locator(".tool").count()) === 0);
 await B.page.locator(".tab", { hasText: "Vincent" }).click();
 await rowOf(B.page, "LEGO bil").locator("[data-act=claim]").click();
@@ -227,12 +239,18 @@ check("gæstelinket kan bruges af flere", true);
 // Voksen (Rasmus) ser gæstelinket, men kan ikke skifte det; ejeren kan
 await C.page.click("[data-act=settings]");
 await C.page.waitForSelector(".page");
-check("voksen ser gæstelinket", await has(C.page, "Del med gæster"));
+check("voksen ser ikke gæstelinket under indstillinger", !(await has(C.page, "Del med gæster")));
 check("voksen kan redigere børn", (await C.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=edit-person]").count()) === 1);
 check("voksen kan ikke redigere en anden voksen (ejeren)", (await C.page.locator(".prow", { hasText: "Maria" }).locator("[data-act=edit-person]").count()) === 0);
-check("kun ejeren kan lave nyt gæstelink", (await C.page.locator("[data-act=rotate-guest]").count()) === 0);
 await C.page.click("[data-act=home]");
-await A.page.click("[data-act=settings]");
+await C.page.click("[data-act=share-page]");
+await C.page.waitForSelector("form[data-form=new-share]");
+check("voksen ser gæstelinket på Del-siden", await has(C.page, "Del med gæster"));
+check("kun ejeren kan lave nyt gæstelink", (await C.page.locator("[data-act=rotate-guest]").count()) === 0);
+check("kun ejeren kan fjerne gæster", (await C.page.locator("[data-act=del-person]").count()) === 0);
+await C.page.click("[data-act=home]");
+await home(A.page);
+await A.page.click("[data-act=share-page]");
 await A.page.waitForSelector("[data-act=rotate-guest]");
 await A.page.click("[data-act=rotate-guest]");
 await A.page.waitForFunction((old) => !document.body.innerText.includes(old), linkMormor.split("/").pop());
@@ -252,7 +270,7 @@ check("almindelig bruger har ikke adgang til support", await has(D.page, "Ingen 
 
 /* ---------------- Delelink til kun én liste ---------------- */
 await home(A.page);
-await A.page.click("[data-act=settings]");
+await A.page.click("[data-act=share-page]");
 await A.page.waitForSelector("form[data-form=new-share]");
 await A.page.locator("form[data-form=new-share] [name=person]").selectOption({ label: "Vincents liste" });
 await A.page.click("form[data-form=new-share] button[type=submit]");
@@ -285,9 +303,11 @@ await G.page.click("[data-act=home]");
 
 // Maria ser, hvem der ser hvad
 await home(A.page);
-await A.page.click("[data-act=settings]");
+await A.page.click("[data-act=share-page]");
 await A.page.waitForSelector(".page");
-check("voksen ser at gæsten kun ser Vincents liste", await has(A.page, "ser kun Vincent", ".page"));
+check("voksen ser at gæsten kun ser Vincents liste (Hvem har adgang)", await has(A.page, "ser kun Vincent", ".page"));
+check("...og at Mormor ser alle lister", (await A.page.locator(".prow", { hasText: "Mormor" }).innerText()).includes("ser alle lister"));
+check("ejeren kan fjerne en gæst", (await A.page.locator(".prow", { hasText: "Onkel Hans" }).locator("[data-act=del-person]").count()) === 1);
 
 /* ---------------- Nedtælling pr. liste ---------------- */
 await home(A.page);
@@ -318,7 +338,7 @@ await C.page.locator(".tab", { hasText: "Vincent" }).click();
 check("...men kan ændre et barns liste", (await C.page.locator("[data-change=event]").count()) === 1);
 
 // Slet linket: nye kan ikke bruge det, eksisterende beholder adgangen
-await A.page.evaluate(() => { location.hash = "#/settings"; });
+await A.page.evaluate(() => { location.hash = "#/share"; });
 await A.page.waitForSelector("[data-act=del-share]");
 await A.page.locator(".prow", { hasText: "Vincents liste" }).locator("[data-act=del-share]").first().click();
 await A.page.waitForFunction(() => !document.querySelector("[data-act=del-share]"));
