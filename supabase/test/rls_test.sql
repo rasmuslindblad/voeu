@@ -31,20 +31,49 @@ select test.eq('jul oprettet automatisk', (select count(*) from public.events wh
 
 insert into public.people (family_id, name, kind) values (:'fid', 'Rasmus', 'adult')  returning id as p_rasmus \gset
 insert into public.people (family_id, name, kind) values (:'fid', 'Vincent', 'child') returning id as p_vincent \gset
-insert into public.people (family_id, name, kind) values (:'fid', 'Mormor', 'guest')  returning id as p_mormor \gset
+select test.fails('gæster kan ikke oprettes direkte (kun via link)', format('insert into public.people (family_id, name, kind) values (%L, %L, %L)', :'fid', 'Direkte', 'guest'));
+select public.get_guest_link(:'fid') as gtok \gset
 select id as p_maria from public.people where name = 'Maria' \gset
 
 select test.fails('kan ikke invitere et barn', format('select public.create_invite(%L)', :'p_vincent'));
 select public.create_invite(:'p_rasmus') as tok_rasmus \gset
-select public.create_invite(:'p_mormor') as tok_mormor \gset
 
 select test.login(:rasmus);
 select test.fails('forkert link afvises', $$select public.claim_invite('forkert')$$);
 select public.claim_invite(:'tok_rasmus');
 select test.fails('link virker kun én gang', format('select public.claim_invite(%L)', :'tok_rasmus'));
+
+\echo '--- 1b. Gæstelink ---'
 select test.login(:mormor);
-select public.claim_invite(:'tok_mormor');
+select test.eq('link-info viser familiens navn og at enheden ikke er med endnu', (public.guest_link_info(:'gtok')->>'family_name') || '/' || (public.guest_link_info(:'gtok')->>'already_member'), 'Familien/false'::text);
+select test.fails('gæstelink uden navn afvises', format('select public.join_as_guest(%L, %L)', :'gtok', '  '));
+select test.fails('forkert gæstelink afvises', $$select public.join_as_guest('forkert', 'Mormor')$$);
+select public.join_as_guest(:'gtok', 'Mormor');
 select test.eq('Mormor er gæst i familien', (select kind from public.my_memberships()), 'guest'::text);
+select test.eq('samme enhed igen giver samme person (ingen dublet)', (select (public.join_as_guest(:'gtok', 'Andet navn')->>'person_id')::uuid = person_id from public.my_memberships()), true);
+select test.eq('link-info viser nu at enheden er med', (public.guest_link_info(:'gtok')->>'already_member'), 'true'::text);
+reset role;
+select id as p_mormor from public.people where name = 'Mormor' \gset
+select test.eq('kun én Mormor oprettet', (select count(*) from public.people where kind = 'guest'), 1::bigint);
+select test.login(:mormor);
+select test.fails('gæst kan ikke hente gæstelinket', format('select public.get_guest_link(%L)', :'fid'));
+select test.fails('gæst kan ikke lave nyt gæstelink', format('select public.rotate_guest_link(%L)', :'fid'));
+select test.fails('gæstelink-kolonnen kan ikke læses direkte', 'select guest_token from public.families');
+select test.login('99999999-9999-9999-9999-999999999999');
+select test.fails('fremmed kan ikke hente gæstelink til andres familie', format('select public.get_guest_link(%L)', :'fid'));
+select test.login(:rasmus);
+select test.eq('voksen kan hente gæstelinket', public.get_guest_link(:'fid'), :'gtok'::text);
+select test.fails('voksen (ikke ejer) kan ikke lave nyt gæstelink', format('select public.rotate_guest_link(%L)', :'fid'));
+select test.fails('voksen kan ikke oprette gæst direkte', format('insert into public.people (family_id, name, kind) values (%L, %L, %L)', :'fid', 'Direkte', 'guest'));
+select test.login(:maria);
+select public.rotate_guest_link(:'fid') as gtok2 \gset
+select test.eq('nyt gæstelink er et andet', :'gtok2' <> :'gtok', true);
+select test.login('88888888-8888-8888-8888-888888888888');
+select test.fails('det gamle gæstelink virker ikke mere til nye', format('select public.join_as_guest(%L, %L)', :'gtok', 'Ny'));
+select public.join_as_guest(:'gtok2', 'Onkel Jens');
+select test.eq('nyt link virker til nye gæster', (select person_name from public.my_memberships()), 'Onkel Jens'::text);
+select test.login(:mormor);
+select test.eq('eksisterende gæst beholder adgangen efter nyt link', (select count(*) from public.my_memberships()), 1::bigint);
 
 \echo '--- 2. Ønsker: voksne må, gæster må ikke ---'
 select test.login(:maria);
@@ -124,7 +153,7 @@ select test.fails('kan ikke flytte ønske til anden familie', format('update pub
 select test.fails('kan ikke ændre created_by', format('update public.wishes set created_by = %L where id = %L', :rasmus, :'w_maria'));
 select test.fails('kan ikke gøre sig selv til ejer', format('update public.people set is_owner = true where id = %L', :'p_rasmus'));
 select test.fails('created_by på familie kan ikke læses', 'select created_by from public.families');
-select test.eq('kan læse person-kolonner der er tilladt', (select count(*) from public.people where family_id = :'fid'), 4::bigint);
+select test.eq('kan læse person-kolonner der er tilladt', (select count(*) from public.people where family_id = :'fid'), 5::bigint);
 
 select test.login(:rasmus);
 select test.fails('voksen (ikke ejer) kan ikke invitere', format('select public.create_invite(%L)', :'p_mormor'));
@@ -165,6 +194,14 @@ select test.login(:mormor);
 select test.eq('Mormors gamle enhed har mistet adgangen', (select count(*) from public.my_memberships()), 0::bigint);
 reset role;
 select test.eq('lykkede admin-handlinger er logget (søgning + link)', (select count(*) from public.audit_log where action in ('admin_find', 'admin_create_invite')), 2::bigint);
+
+\echo '--- 7c. Grænse for antal personer ---'
+select test.login(:fremmed);
+select public.get_guest_link(:'fid2') as gtok3 \gset
+reset role;
+insert into public.people (family_id, name, kind) select :'fid2', 'x' || g, 'child' from generate_series(1, 199) g;
+select test.login('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+select test.fails('familie med 200 personer er fuld', format('select public.join_as_guest(%L, %L)', :'gtok3', 'Ny'));
 
 \echo '--- 8. Sletning (GDPR) ---'
 select test.login('55555555-5555-5555-5555-555555555555');

@@ -8,4 +8,5 @@ psql -v ON_ERROR_STOP=1 -q -d postgres -c "drop database if exists $DB" -c "crea
 psql -v ON_ERROR_STOP=1 -q -d $DB -f stub.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../001_schema.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../002_platform_admin.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../003_guest_link.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f rls_test.sql 2>&1

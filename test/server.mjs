@@ -121,7 +121,7 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/meta") {
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ title: "Hentet titel", image: "", price: "249" }));
+      return res.end(JSON.stringify({ title: "Hentet titel", image: "", price: "249", note: "Farve: Sort · Str.: 42" }));
     }
     let p = url.pathname === "/" ? "/index.html" : url.pathname;
     if (p === "/vendor/supabase.js") p = "/__shim";

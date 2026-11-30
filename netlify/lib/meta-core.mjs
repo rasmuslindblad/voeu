@@ -162,7 +162,70 @@ function jsonLdPrices(html) {
   return out;
 }
 
-export function parseMeta(html, base) {
+/* ---------- Pæn titel: alt efter en lodret streg ("|") fjernes ---------- */
+export function cleanTitle(t) {
+  const clean = String(t || "").replace(/\s+/g, " ").trim();
+  const first = clean.split(/\s*[|\uFF5C]\s*/)[0].trim();
+  return (first || clean).slice(0, 200);
+}
+
+/* ---------- Farve og størrelse ud fra linket og produktdata ---------- */
+const COLOR_WORDS = new Set(["black", "white", "navy", "blue", "red", "green", "grey", "gray", "beige", "brown", "pink", "yellow", "orange", "purple", "cream", "silver", "gold", "khaki", "olive", "burgundy", "ivory", "turquoise", "sort", "hvid", "blå", "rød", "grøn", "grå", "brun", "lyserød", "gul", "lilla", "creme", "sølv", "guld"]);
+
+const decodeParam = (v) => { try { return decodeURIComponent(String(v).replace(/\+/g, " ")); } catch { return String(v); } };
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+const prettyColor = (v) =>
+  decodeParam(v).replace(/([a-zæøå])([A-ZÆØÅ])/g, "$1 $2").replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim().split(" ").map(cap).join(" ");
+const prettySize = (v) => decodeParam(v).replace(/_+/g, " ").replace(/\s+/g, " ").trim();
+
+function fromUrl(srcUrl) {
+  const out = { color: "", size: "" };
+  let u;
+  try { u = new URL(srcUrl); } catch { return out; }
+  for (const [k, v] of u.searchParams) {
+    const key = k.toLowerCase();
+    const val = String(v).trim();
+    if (!val || val.length > 40) continue;
+    if (!out.color && /(^|[^a-z])(colou?r|farve)([^a-z]|$)/.test(key) && !/^\d+$/.test(val)) out.color = prettyColor(val);
+    else if (!out.size && /(^|[^a-z])(size|str|størrelse|stoerrelse)([^a-z]|$)/.test(key)) out.size = prettySize(val);
+  }
+  // Farve sidst i selve adressen, fx ".../reprise-straight-leg-jeans-black-1298075007"
+  if (!out.color) {
+    const seg = u.pathname.split("/").filter(Boolean).pop() || "";
+    const tokens = seg.replace(/\.[a-z0-9]{2,5}$/i, "").toLowerCase().split(/[^a-z0-9æøå]+/).filter(Boolean);
+    while (tokens.length && /\d/.test(tokens[tokens.length - 1])) tokens.pop(); // fjern id-koder bagerst
+    const run = [];
+    for (let i = tokens.length - 1; i >= 0 && COLOR_WORDS.has(tokens[i]); i--) run.unshift(tokens[i]);
+    if (run.length && run.length <= 3) out.color = run.map(cap).join(" ");
+  }
+  return out;
+}
+
+function fromProductData(html) {
+  const colors = new Set(), sizes = new Set();
+  const walk = (o, depth = 0) => {
+    if (!o || typeof o !== "object" || depth > 8) return;
+    if (Array.isArray(o)) return o.forEach((x) => walk(x, depth + 1));
+    if (typeof o.color === "string" && o.color.trim() && o.color.length <= 40) colors.add(prettyColor(o.color));
+    if (typeof o.size === "string" && o.size.trim() && o.size.length <= 40) sizes.add(prettySize(o.size));
+    for (const k of Object.keys(o)) if (typeof o[k] === "object") walk(o[k], depth + 1);
+  };
+  const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html))) { try { walk(JSON.parse(m[1].trim())); } catch {} }
+  // Kun hvis siden entydigt nævner én farve/størrelse (ellers kan det være en hel varianttabel)
+  return { color: colors.size === 1 ? [...colors][0] : "", size: sizes.size === 1 ? [...sizes][0] : "" };
+}
+
+export function buildNote(html, srcUrl) {
+  const u = fromUrl(srcUrl || "");
+  const d = fromProductData(html || "");
+  const color = u.color || d.color;
+  const size = u.size || d.size;
+  return [color && `Farve: ${color}`, size && `Str.: ${size}`].filter(Boolean).join(" · ");
+}
+
+export function parseMeta(html, base, srcUrl) {
   const get = (...names) => {
     for (const n of names) {
       const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${n}["'][^>]*content=["']([^"']*)["']`, "i");
@@ -185,5 +248,5 @@ export function parseMeta(html, base) {
   let price = "";
   for (const c of cands) { if (c.cur && c.cur !== "DKK") continue; const p = wholeKr(parseNum(c.v)); if (p) { price = p; break; } }
 
-  return { title: title.trim().slice(0, 200), image, price };
+  return { title: cleanTitle(title), image, price, note: buildNote(html, srcUrl || base) };
 }

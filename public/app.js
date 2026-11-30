@@ -87,6 +87,7 @@
   const currentRoute = () => {
     const h = location.hash.replace(/^#\/?/, "");
     if (h.startsWith("join/")) return "join";
+    if (h.startsWith("g/")) return "guest";
     if (h === "admin") return "admin";
     if (h === "settings") return "settings";
     return "home";
@@ -97,11 +98,12 @@
     const r = currentRoute();
     try {
       if (r === "join") return await doJoin(decodeURIComponent(location.hash.replace(/^#\/?join\//, "")));
+      if (r === "guest") return await renderGuestJoin(decodeURIComponent(location.hash.replace(/^#\/?g\//, "")));
       await loadMemberships();
       if (r === "admin") return await renderAdmin();
       if (!S.memberships.length) return renderWelcome();
       await loadFamily();
-      if (r === "settings") return renderSettings();
+      if (r === "settings") { await loadGuestLink(); return renderSettings(); }
       return renderHome();
     } catch (e) {
       renderFatal(nice(e));
@@ -144,7 +146,7 @@
   }
 
   async function refresh() {
-    try { await loadFamily(); const r = currentRoute(); if (r === "home") renderHome(true); if (r === "settings") renderSettings(); }
+    try { await loadFamily(); const r = currentRoute(); if (r === "home") renderHome(true); if (r === "settings") { await loadGuestLink(); renderSettings(); } }
     catch (e) { toast(nice(e), true); }
   }
 
@@ -191,6 +193,40 @@
       root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der inviterede dig, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
     }
   }
+
+  /* --- Gæstelink: skriv dit navn og bliv gæst --- */
+  async function renderGuestJoin(token) {
+    root().innerHTML = '<div class="center"><div class="card panel"><div class="spinner"></div></div></div>';
+    let info;
+    try { info = await q(sb.rpc("guest_link_info", { p_token: token })); }
+    catch (e) {
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der delte det, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      return;
+    }
+    if (info.already_member) {
+      const r = await q(sb.rpc("join_as_guest", { p_token: token, p_name: "" }));
+      ls.set("voeu_fid", r.family_id);
+      history.replaceState(null, "", location.pathname + location.search + "#/");
+      return route();
+    }
+    root().innerHTML = `<div class="center"><div class="card panel">
+      <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
+      <h1>Hej!</h1>
+      <p class="lead">Du er inviteret til <b>${esc(info.family_name)}</b>. Her kan du se ønskelisterne og reservere gaver.</p>
+      <form data-form="guest-join" data-token="${esc(token)}">
+        <label>Hvad hedder du?<input name="name" type="text" maxlength="60" required autocomplete="given-name" placeholder="Fx Mormor"></label>
+        <p class="hint">Dit navn vises, når du reserverer en gave, så de andre kan se, hvem der køber den.</p>
+        <p class="err" data-err></p>
+        <button class="btn primary wide" type="submit">Åbn ønskelisterne</button>
+      </form></div></div>`;
+  }
+
+  async function loadGuestLink() {
+    S.guestToken = null;
+    if (!isAdult()) return;
+    try { S.guestToken = await q(sb.rpc("get_guest_link", { p_family_id: S.fid })); } catch {}
+  }
+  const guestUrl = () => `${location.origin}${location.pathname}#/g/${S.guestToken}`;
 
   /* --- Forside --- */
   function renderHome(keepScroll) {
@@ -270,7 +306,9 @@
     const tools = isAdult()
       ? `<div class="adm"><button class="tool star ${w.is_favorite ? "on" : ""}" data-act="fav" data-id="${w.id}" title="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}" aria-label="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}: ${esc(w.title)}">${w.is_favorite ? "★" : "☆"}</button><button class="tool" data-act="edit-wish" data-id="${w.id}" title="Redigér" aria-label="Redigér ${esc(w.title)}">✎</button></div>`
       : "";
-    return `<li class="wish${bought ? " done" : ""}${w.is_favorite ? " fav" : ""}">${main}<div class="side">${side}${tools}</div></li>`;
+    const sq = encodeURIComponent(w.title);
+    const cmp = bought ? "" : `<div class="cmp">Sammenlign pris: <a href="https://www.pricerunner.dk/results?q=${sq}" target="_blank" rel="noopener noreferrer">Pricerunner</a> · <a href="https://www.google.com/search?tbm=shop&amp;hl=da&amp;gl=dk&amp;q=${sq}" target="_blank" rel="noopener noreferrer">Google</a></div>`;
+    return `<li class="wish${bought ? " done" : ""}${w.is_favorite ? " fav" : ""}">${main}<div class="side">${side}${tools}</div>${cmp}</li>`;
   }
 
   /* ---------- Anledninger og nedtælling ---------- */
@@ -373,6 +411,7 @@
         if (m.title && !f.title.value) f.title.value = m.title;
         if (m.image && !f.image.value) f.image.value = m.image;
         if (m.price && !f.price.value) f.price.value = m.price;
+        if (m.note && !f.note.value) f.note.value = m.note;
         hint.textContent = m.title ? "Fandt oplysninger – ret til, hvis noget er forkert." : "Kunne ikke læse siden. Skriv titlen selv.";
       } catch { hint.textContent = "Kunne ikke læse siden. Skriv titlen selv."; }
     };
@@ -442,13 +481,25 @@
           <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
         </section>
 
+        ${adult && S.guestToken ? `<section class="card section"><h2>Del med gæster</h2>
+          <p>Send dette link til bedsteforældre, onkler, tanter og andre. De skriver deres navn og kan så se alle lister og reservere gaver. De kan ikke redigere noget.</p>
+          <div class="mono">${esc(guestUrl())}</div>
+          <div class="dlg-actions">
+            <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">Kopiér link</button>
+            ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(guestUrl())}">Del …</button>` : ""}
+            <span class="grow"></span>
+            ${owner ? '<button class="btn small" data-act="rotate-guest">Lav nyt link</button>' : ""}
+          </div>
+          <p class="hint">Kommer linket på afveje, kan ejeren lave et nyt. De, der allerede er med, beholder deres adgang og kan fjernes under Personer.</p>
+        </section>` : ""}
+
         <section class="card section"><h2>Personer</h2>
           <div class="rows">${people}</div>
           ${adult ? `<form data-form="add-person" class="rows">
             <h3 style="font-size:1.2rem">Tilføj person</h3>
             <label>Navn<input name="name" type="text" maxlength="60" required></label>
             <div class="row2">
-              <label>Rolle<select class="field" name="kind"><option value="child">Barn (ingen enhed)</option><option value="guest">Gæst (fx bedsteforælder)</option>${owner ? '<option value="adult">Voksen</option>' : ""}</select></label>
+              <label>Rolle<select class="field" name="kind"><option value="child">Barn (ingen enhed)</option>${owner ? '<option value="adult">Voksen (får eget link)</option>' : ""}</select></label>
               <label>Fødselsdag (valgfri)<input name="birthday" type="date"></label>
             </div>
             <p class="err" data-err></p>
@@ -560,6 +611,10 @@
       case "del-person":
         if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
+      case "rotate-guest":
+        if (!confirm("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen.")) return;
+        await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderSettings(); toast("Nyt link lavet ✓"); });
+        return;
       case "del-event": return setClaim(() => q(sb.from("events").delete().eq("id", id)));
       case "delete-family": {
         const name = prompt(`Skriv familiens navn (${S.family.name}) for at slette ALT. Det kan ikke fortrydes.`);
@@ -591,8 +646,17 @@
         ls.set("voeu_fid", fid);
         return route();
       }
+      if (kind === "guest-join") {
+        const r = await q(sb.rpc("join_as_guest", { p_token: f.dataset.token, p_name: f.name.value }));
+        ls.set("voeu_fid", r.family_id);
+        history.replaceState(null, "", location.pathname + location.search + "#/");
+        toast("Velkommen!");
+        return route();
+      }
       if (kind === "paste-link") {
         const raw = f.link.value.trim();
+        const g = raw.match(/#\/g\/([^\s?#/]+)/);
+        if (g) { location.hash = "#/g/" + encodeURIComponent(g[1]); return; }
         const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
         if (!m) return fail("Det ligner ikke et link fra Voeu.");
         location.hash = "#/join/" + encodeURIComponent(m[1]);

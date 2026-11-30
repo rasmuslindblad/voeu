@@ -55,10 +55,11 @@ const addPerson = async (name, kind, birthday) => {
   await A.page.waitForFunction((n) => document.querySelector(".page").innerText.includes(n), name);
 };
 await addPerson("Vincent", "child", "2017-03-15");
-await addPerson("Mormor", "guest");
 await addPerson("Rasmus", "adult");
 await shot(A.page, "4-indstillinger");
-check("personer tilføjet", (await A.page.locator(".page").first().innerText()).includes("Vincent") && (await has(A.page, "Mormor", ".page")) && (await has(A.page, "Rasmus", ".page")));
+check("personer tilføjet", (await A.page.locator(".page").first().innerText()).includes("Vincent") && (await has(A.page, "Rasmus", ".page")));
+const roller = await A.page.locator("form[data-form=add-person] [name=kind] option").allInnerTexts();
+check("man kan ikke længere oprette gæster manuelt (kun barn og voksen)", roller.length === 2 && !roller.some((r) => /Gæst/.test(r)), roller.join(" | "));
 check("fødselsdag blev til anledning automatisk", await has(A.page, "Fødselsdag – Vincent", ".page"));
 check("barn har ingen invitér-knap", (await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=invite]").count()) === 0);
 
@@ -69,9 +70,12 @@ const invite = async (name) => {
   await A.page.click("[data-act=close]");
   return link;
 };
-const linkMormor = await invite("Mormor");
+const gaesteBox = A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) });
+const linkMormor = (await gaesteBox.locator(".mono").innerText()).trim();   // delelink til gæster
+await A.page.locator("section", { has: A.page.locator("h2", { hasText: "Del med gæster" }) }).scrollIntoViewIfNeeded();
+await shot(A.page, "6-gaestelink");
 const linkRasmus = await invite("Rasmus");
-check("invitationslinks oprettet", /#\/join\/[0-9a-f]{64}$/.test(linkMormor) && /#\/join\/[0-9a-f]{64}$/.test(linkRasmus), linkMormor);
+check("gæstelink og personligt link oprettet", /#\/g\/[0-9a-f]{64}$/.test(linkMormor) && /#\/join\/[0-9a-f]{64}$/.test(linkRasmus), linkMormor);
 
 // Ønsker
 await A.page.click("[data-act=home]");
@@ -94,6 +98,9 @@ await A.page.locator(".tab", { hasText: "Vincent" }).click();
 const order = await A.page.locator(".wtitle").allInnerTexts();
 await shot(A.page, "2-forside-voksen");
 check("favorit ligger øverst", order[0].startsWith("LEGO bil"), order.join(" | "));
+const cmpHrefs = await A.page.locator(".wish .cmp a").evaluateAll((a) => a.map((x) => x.href));
+check("sammenlign-links til Pricerunner og Google findes", cmpHrefs.some((h) => h.startsWith("https://www.pricerunner.dk/results?q=")) && cmpHrefs.some((h) => h.startsWith("https://www.google.com/search?tbm=shop")), cmpHrefs.slice(0, 2).join(" "));
+check("sammenlign-link bruger ønskets titel", cmpHrefs.some((h) => h.includes("q=LEGO%20bil")), cmpHrefs.join(" "));
 check("pris vises i hele kroner", (await txt(A.page, ".wmeta .price")).trim() === "599 kr.");
 check("hele rækken er et link, der åbner i ny fane", (await A.page.locator("a.main").first().getAttribute("target")) === "_blank");
 await A.page.locator(".tab", { hasText: "Maria" }).click();
@@ -106,13 +113,25 @@ await A.page.fill("form[data-form=wish] [name=url]", "https://example.com/produk
 await A.page.press("form[data-form=wish] [name=url]", "Tab");
 await A.page.waitForFunction(() => document.querySelector("form[data-form=wish] [name=title]").value === "Hentet titel");
 check("titel og pris udfyldes fra link", (await A.page.inputValue("form[data-form=wish] [name=price]")) === "249");
+check("farve og størrelse sættes automatisk i noten", (await A.page.inputValue("form[data-form=wish] [name=note]")) === "Farve: Sort · Str.: 42");
+await A.page.fill("form[data-form=wish] [name=note]", "");
+await A.page.fill("form[data-form=wish] [name=url]", "");
+await A.page.fill("form[data-form=wish] [name=note]", "Min egen note");
+await A.page.fill("form[data-form=wish] [name=url]", "https://example.com/andet");
+await A.page.press("form[data-form=wish] [name=url]", "Tab");
+await A.page.waitForTimeout(500);
+check("egen note overskrives ikke af automatik", (await A.page.inputValue("form[data-form=wish] [name=note]")) === "Min egen note");
 await A.page.click("[data-act=close]");
 
 /* ---------------- Mormor (gæst) ---------------- */
 const B = await device("Mormor");
 await B.page.goto(linkMormor);
+await B.page.waitForSelector("form[data-form=guest-join]");
+check("gæstelinket viser familiens navn og spørger om navn", (await has(B.page, "Familien Hansen")) && (await has(B.page, "Hvad hedder du?")));
+await B.page.fill("form[data-form=guest-join] [name=name]", "Mormor");
+await B.page.click("form[data-form=guest-join] button[type=submit]");
 await B.page.waitForSelector(".tabs");
-check("gæst kommer ind via linket uden login", true);
+check("gæst kommer ind via delelinket uden login", true);
 check("gæst har ingen egen liste (faner: Maria, Rasmus, Vincent)", (await tabs(B.page)).join() === "Maria,Rasmus,Vincent", (await tabs(B.page)).join());
 check("gæst kan ikke oprette ønsker", (await B.page.locator("[data-act=new-wish]").count()) === 0);
 check("gæst kan ikke redigere eller stjernemarkere", (await B.page.locator(".tool").count()) === 0);
@@ -131,6 +150,7 @@ await B.page.click("[data-act=settings]");
 await B.page.waitForSelector(".page");
 check("gæst ser ingen 'tilføj person' i indstillinger", (await B.page.locator("form[data-form=add-person]").count()) === 0);
 check("gæst ser ingen invitér-knapper", (await B.page.locator("[data-act=invite]").count()) === 0);
+check("gæst ser ikke gæstelinket", !(await has(B.page, "Del med gæster")));
 
 /* ---------------- Skjult status ---------------- */
 await A.page.goto(BASE);
@@ -146,6 +166,7 @@ check("Maria ser Mormors reservation på Vincents ønske", (await rowOf(A.page, 
 await rowOf(A.page, "LEGO bil").locator("[data-act=bought]").click();
 await A.page.waitForFunction(() => document.body.innerText.includes("Købt af Mormor"));
 check("forælder kan markere købt på barnets liste", true);
+check("købte ønsker viser ikke sammenlign-links", (await A.page.locator(".wish.done .cmp").count()) === 0);
 check("købt ønske rykker nederst", (await A.page.locator(".wtitle").allInnerTexts()).at(-1).startsWith("LEGO bil"));
 
 /* ---------------- Rasmus (voksen) ---------------- */
@@ -164,9 +185,33 @@ check("favorit-mærke vises", (await C.page.locator(".toptag").count()) === 1);
 
 /* ---------------- Linkets egenskaber ---------------- */
 const D = await device("Fremmed");
+await D.page.goto(linkRasmus);
+await D.page.waitForFunction(() => document.body.innerText.includes("Linket virker ikke"));
+check("personligt link virker kun én gang", await has(D.page, "ugyldigt eller udløbet"));
+await D.page.goto(linkMormor);
+await D.page.waitForSelector("form[data-form=guest-join]");
+check("gæstelinket kan bruges af flere", true);
+
+// Voksen (Rasmus) ser gæstelinket, men kan ikke skifte det; ejeren kan
+await C.page.click("[data-act=settings]");
+await C.page.waitForSelector(".page");
+check("voksen ser gæstelinket", await has(C.page, "Del med gæster"));
+check("kun ejeren kan lave nyt gæstelink", (await C.page.locator("[data-act=rotate-guest]").count()) === 0);
+await C.page.click("[data-act=home]");
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-act=rotate-guest]");
+await A.page.click("[data-act=rotate-guest]");
+await A.page.waitForFunction((old) => !document.body.innerText.includes(old), linkMormor.split("/").pop());
+const nytGaesteLink = (await gaesteBox.locator(".mono").innerText()).trim();
+check("ejeren kan lave nyt gæstelink", nytGaesteLink !== linkMormor && /#\/g\//.test(nytGaesteLink));
+await A.page.click("[data-act=home]");
+await D.page.goto(BASE + "/#/");
 await D.page.goto(linkMormor);
 await D.page.waitForFunction(() => document.body.innerText.includes("Linket virker ikke"));
-check("linket virker kun én gang", await has(D.page, "ugyldigt eller udløbet"));
+check("det gamle gæstelink virker ikke mere til nye", await has(D.page, "skiftet ud"));
+await B.page.goto(BASE);
+await B.page.waitForSelector(".tabs");
+check("eksisterende gæst beholder adgangen efter nyt link", true);
 await D.page.goto(BASE + "/#/admin");
 await D.page.waitForFunction(() => document.body.innerText.includes("Ingen adgang") || document.body.innerText.includes("Velkommen"));
 check("almindelig bruger har ikke adgang til support", await has(D.page, "Ingen adgang") || await has(D.page, "Velkommen"));

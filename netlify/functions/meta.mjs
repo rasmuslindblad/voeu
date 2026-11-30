@@ -1,7 +1,7 @@
 // GET /api/meta?url=...   (Authorization: Bearer <Supabase-adgangstoken>)
 // Henter titel, billede og pris fra et produktlink. Kun for brugere, der er logget ind
 // (også anonyme enheder). Selve hentningen er låst ned i ../lib/meta-core.mjs.
-import { safeGet, parseMeta, BlockedError } from "../lib/meta-core.mjs";
+import { safeGet, parseMeta, buildNote, BlockedError } from "../lib/meta-core.mjs";
 
 export const config = { path: "/api/meta" };
 
@@ -42,9 +42,10 @@ export default async (req) => {
   const target = new URL(req.url).searchParams.get("url") || "";
   try {
     const { finalUrl, html } = await safeGet(target);
-    return json(parseMeta(html, finalUrl));
+    return json(parseMeta(html, finalUrl, target)); // target: linket som brugeren indsatte (med valgt farve/størrelse)
   } catch (e) {
     if (e instanceof BlockedError) return json({ error: "Det link kan ikke bruges" }, 400);
-    return json({ title: "", image: "", price: "" }); // siden kunne ikke læses: brugeren skriver selv
+    // Siden kunne ikke læses: brugeren skriver selv, men farve/størrelse kan stadig stå i selve linket
+    return json({ title: "", image: "", price: "", note: buildNote("", target) });
   }
 };

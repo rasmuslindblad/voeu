@@ -90,7 +90,7 @@ p { margin: 0; }
 .note { margin: 4px 0 6px; padding: 9px 12px; background: rgba(169, 132, 80, .14); border-radius: 10px; font-size: .85rem; }
 
 .wishes { list-style: none; margin: 0; padding: 0; }
-.wish { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.wish { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--line); }
 .wish.fav { box-shadow: inset 3px 0 0 var(--gold); padding-left: 12px; background: linear-gradient(90deg, rgba(169, 132, 80, .09), transparent 65%); }
 .wish.done .main { opacity: .45; }
 .wish.done .wtitle { text-decoration: line-through; text-decoration-color: var(--ink-soft); }
@@ -120,6 +120,9 @@ a.main:hover .wtitle { color: var(--green); }
 .tool.star { font-size: 1.1rem; }
 .tool.star.on { color: var(--gold); }
 
+.cmp { flex-basis: 100%; padding-left: 74px; font-size: .78rem; color: var(--ink-soft); }
+.cmp a { color: var(--ink-soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.cmp a:hover { color: var(--green); text-decoration-color: var(--green); }
 .empty { text-align: center; font-family: var(--serif); font-style: italic; font-size: 1.3rem; color: var(--ink-soft); padding: 28px 0 22px; }
 
 /* ---------- Knapper og felter ---------- */
@@ -182,7 +185,8 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
   .tabs { gap: 2px; }
   .tab { padding: 7px 11px; font-size: .9rem; }
   .tab .count { margin-left: 4px; }
-  .wish { flex-wrap: wrap; }
+  .cmp { order: 1; padding-left: 4px; }
+  .side { order: 2; }
   .main { flex-basis: 100%; }
   .side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; padding-left: 4px; }
   .status-line { text-align: left; }

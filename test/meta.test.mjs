@@ -2,7 +2,7 @@
 // Kør:  node test/meta.test.mjs
 import http from "node:http";
 import zlib from "node:zlib";
-import { isPrivateIp, vet, safeGet, parseMeta, BlockedError } from "../netlify/lib/meta-core.mjs";
+import { isPrivateIp, vet, safeGet, parseMeta, cleanTitle, buildNote, BlockedError } from "../netlify/lib/meta-core.mjs";
 
 let pass = 0, fail = 0;
 const ok = (label, cond, extra = "") => { cond ? pass++ : fail++; console.log((cond ? "PASS  " : "FAIL  ") + label + (cond ? "" : "   <- " + extra)); };
@@ -92,6 +92,32 @@ ok("pris: @graph og tilbudsliste", P(ld({ "@graph": [{ offers: [{ lowPrice: 599,
 ok("pris: itemprop", P('<span itemprop="price" content="249,95">x</span>') === "250");
 ok("pris: ingen", P("<html></html>") === "");
 ok("pris: uden valuta antages kr.", P(ld({ offers: { price: 199 } })) === "199");
+
+/* ---------- Titel: alt efter "|" fjernes ---------- */
+ok("titel: butiksnavn efter | fjernes", cleanTitle("ON 7\" Performance Shorts | On Running") === 'ON 7" Performance Shorts');
+ok("titel: flere | – kun det første stykke beholdes", cleanTitle("Vare | Kategori | Butik") === "Vare");
+ok("titel: ingen | – uændret", cleanTitle("Almindelig titel - Butik") === "Almindelig titel - Butik");
+ok("titel: tom før | – hele teksten beholdes", cleanTitle("| Kun butiksnavn") === "| Kun butiksnavn");
+ok("titel: ekstra mellemrum og linjeskift ryddes", cleanTitle("  Fin   vare \n | Butik ") === "Fin vare");
+ok("titel: fuld bredde | (｜) håndteres", cleanTitle("Vare ｜ Butik") === "Vare");
+ok("titel i parseMeta renses", parseMeta('<meta property="og:title" content="Sko &amp; co | Zalando">', "https://x.dk/").title === "Sko & co");
+
+/* ---------- Farve og størrelse til noten ---------- */
+const N = (u, html = "") => buildNote(html, u);
+ok("note: Le Creuset (farve og størrelse i adressen)", N("https://www.lecreuset.dk/da_DK/p/sauterpande/CI0259.html?dwvar_CI0259_color=satinBlack&dwvar_CI0259_size=28cm-l3-6") === "Farve: Satin Black · Str.: 28cm-l3-6", N("https://www.lecreuset.dk/p/x.html?dwvar_CI0259_color=satinBlack&dwvar_CI0259_size=28cm-l3-6"));
+ok("note: almindelige parametre (color=, size=)", N("https://x.dk/p?color=Navy&size=XL") === "Farve: Navy · Str.: XL");
+ok("note: danske parametre (farve=, str=)", N("https://x.dk/p?farve=sort&str=42") === "Farve: Sort · Str.: 42");
+ok("note: farve sidst i adressen (COS)", N("https://www.cos.com/en-dk/women/jeans/product/reprise-straight-leg-jeans-black-1298075007") === "Farve: Black");
+ok("note: to farveord i træk (Zalando)", N("https://www.zalando.dk/lacoste-sport-tennis-caps-navy-blue-l0644e00b-k11.html") === "Farve: Navy Blue");
+ok("note: ingen farve midt i et navn (Red Bull)", N("https://x.dk/red-bull-energy-drink-250ml") === "");
+ok("note: variant-id uden farveord giver ingenting", N("https://x.dk/products/aya-ida-termokop?variant=50513693671770") === "");
+ok("note: tal som farve-id ignoreres", N("https://x.dk/p?color=1234") === "");
+ok("note: ingen oplysninger giver tom note", N("https://x.dk/produkt/lego-technic") === "");
+ok("note: produktdata med én farve og størrelse", N("https://x.dk/p", ld({ "@type": "Product", color: "Beige", size: "M" })) === "Farve: Beige · Str.: M");
+ok("note: produktdata med flere farver (varianttabel) ignoreres", N("https://x.dk/p", ld({ "@graph": [{ color: "Rød" }, { color: "Blå" }] })) === "");
+ok("note: adressens valg vinder over produktdata", N("https://x.dk/p?color=Black", ld({ color: "Beige" })) === "Farve: Black");
+ok("note: for lang værdi afvises", N("https://x.dk/p?color=" + "a".repeat(60)) === "");
+ok("parseMeta returnerer note", parseMeta("<html></html>", "https://x.dk/", "https://x.dk/p?color=Navy").note === "Farve: Navy");
 
 /* ---------- Funktionen (login, grænser) ---------- */
 const authPort = await serve((req, res) => {
