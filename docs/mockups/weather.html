@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup – vejrbarometre</title>
+<link rel="stylesheet" href="../../public/fonts/fonts.css"><link rel="stylesheet" href="../../public/style.css">
+<style>
+body { background:#e9e2d3; display:flex; gap:28px; justify-content:center; padding:24px; align-items:flex-start; }
+.phone { width:400px; background:var(--bg); border-radius:34px; padding:18px 14px 26px; box-shadow:0 10px 40px rgba(0,0,0,.18); }
+.cap { text-align:center; font:600 .8rem var(--sans, system-ui); color:#6c7068; margin:0 0 10px; letter-spacing:.08em; text-transform:uppercase; }
+.topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+.wx { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0 8px; }
+.wx.one { grid-template-columns:1fr; }
+.wxc { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 12px 10px; text-align:center; }
+.wxc h4 { font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft); font-weight:600; margin:0 0 2px; }
+.wxc .big { font-family:var(--serif); font-weight:600; font-size:1.9rem; color:var(--green); line-height:1.1; }
+.wxc .sub { font-size:.78rem; color:var(--ink-soft); margin-top:2px; line-height:1.3; }
+.gauge { width:100%; max-width:170px; display:block; margin:0 auto; }
+.sunbar { height:10px; border-radius:99px; background:var(--bg2); overflow:hidden; margin:10px 4px 2px; }
+.sunbar i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#e8c76a,#d99a2b); }
+.suns { font-size:1.15rem; letter-spacing:.2em; margin-top:4px; }
+.note { font-size:.72rem; color:var(--ink-soft); text-align:center; margin:2px 0 0; font-style:italic; }
+.tabs2 { display:flex; gap:8px; justify-content:center; margin-top:10px; }
+.tabs2 span { padding:6px 14px; border-radius:99px; border:1px solid var(--line); background:var(--card); font-size:.9rem; }
+.tabs2 .on { background:var(--green); color:#fff; border-color:var(--green); }
+.mockwish { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px; margin-top:12px; display:flex; gap:10px; align-items:center; }
+.mockwish .m-img { flex:none; }
+</style></head><body>
+
+<!-- A: Jul, udsigt tilgængelig (fra ca. 16 dage før) -->
+<div class="phone"><p class="cap">A · Jul, med udsigt (fra 8. dec.)</p>
+  <div class="topbar"><span class="brand">Voeu<i>✦</i></span><span class="me"><span class="who">Maria</span>⚙︎</span></div>
+  <h1 class="famtitle">Familien Hansen</h1>
+  <div class="countdown"><div class="cd"><span class="n">16</span><span class="l">dage</span></div><div class="cd"><span class="n">04</span><span class="l">timer</span></div><div class="cd"><span class="n">12</span><span class="l">min</span></div><div class="cd"><span class="n">33</span><span class="l">sek</span></div><div class="cd-cap">til Jul</div></div>
+  <div class="wx">
+    <div class="wxc"><h4>❄️ Hvid jul</h4>
+      <svg class="gauge" viewBox="0 0 200 118" aria-hidden="true">
+        <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#9bb3a6"/><stop offset=".5" stop-color="#8fb8d8"/><stop offset="1" stop-color="#4c8fc4"/></linearGradient></defs>
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--bg2)" stroke-width="16" stroke-linecap="round"/>
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="url(#g1)" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="35 100"/>
+        <g transform="rotate(-27 100 100)"><line x1="100" y1="100" x2="100" y2="38" stroke="var(--green)" stroke-width="4" stroke-linecap="round"/></g>
+        <circle cx="100" cy="100" r="7" fill="var(--green)"/>
+        <text x="20" y="116" font-size="10" fill="var(--ink-soft)" text-anchor="middle">0</text><text x="180" y="116" font-size="10" fill="var(--ink-soft)" text-anchor="middle">100 %</text>
+      </svg>
+      <div class="big">35 %</div><div class="sub">chance for sne<br>juleaften i Aarhus</div></div>
+    <div class="wxc"><h4>☀️ Sol</h4>
+      <div class="suns">☀︎☀︎☁︎☁︎☁︎</div>
+      <div class="sunbar"><i style="width:28%"></i></div>
+      <div class="big" style="margin-top:6px">2 t</div><div class="sub">solskin forventet<br>24. dec.</div></div>
+  </div>
+  <p class="note">Udsigt fra Open-Meteo · opdateres hver dag</p>
+  <div class="tabs2"><span class="on">Maria</span><span>Rasmus</span><span>Vincent</span></div>
+  <div class="mockwish"><span class="m-img" style="font-size:1.6rem;width:42px;height:42px;display:grid;place-items:center;background:var(--bg2);border-radius:8px">🧱</span><span><b>LEGO rumfærge</b><br><small>499 kr.</small></span></div>
+</div>
+
+<!-- B: Jul, før udsigt -->
+<div class="phone"><p class="cap">B · Jul, før udsigten (i dag)</p>
+  <div class="topbar"><span class="brand">Voeu<i>✦</i></span><span class="me"><span class="who">Maria</span>⚙︎</span></div>
+  <h1 class="famtitle">Familien Hansen</h1>
+  <div class="countdown"><div class="cd"><span class="n">24</span><span class="l">dage</span></div><div class="cd"><span class="n">04</span><span class="l">timer</span></div><div class="cd"><span class="n">12</span><span class="l">min</span></div><div class="cd"><span class="n">33</span><span class="l">sek</span></div><div class="cd-cap">til Jul</div></div>
+  <div class="wx one">
+    <div class="wxc"><h4>❄️ Hvid jul-barometer</h4>
+      <svg class="gauge" viewBox="0 0 200 118" aria-hidden="true">
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--bg2)" stroke-width="16" stroke-linecap="round"/>
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#8fb8d8" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="10 100"/>
+        <g transform="rotate(-72 100 100)"><line x1="100" y1="100" x2="100" y2="38" stroke="var(--green)" stroke-width="4" stroke-linecap="round"/></g>
+        <circle cx="100" cy="100" r="7" fill="var(--green)"/>
+      </svg>
+      <div class="big">Sjælden</div><div class="sub">Siden 1900 har ca. 1 af 10 juleaftener i Danmark haft sne på jorden.<br>Udsigten for 24. dec. dukker op 8. dec.</div></div>
+  </div>
+  <div class="tabs2"><span class="on">Maria</span><span>Rasmus</span><span>Vincent</span></div>
+  <div class="mockwish"><span class="m-img" style="font-size:1.6rem;width:42px;height:42px;display:grid;place-items:center;background:var(--bg2);border-radius:8px">🧱</span><span><b>LEGO rumfærge</b><br><small>499 kr.</small></span></div>
+</div>
+
+<!-- C: Fødselsdag -->
+<div class="phone"><p class="cap">C · Fødselsdag, vælg selv vejr</p>
+  <div class="topbar"><span class="brand">Voeu<i>✦</i></span><span class="me"><span class="who">Maria</span>⚙︎</span></div>
+  <h1 class="famtitle">Familien Hansen</h1>
+  <div class="countdown"><div class="cd"><span class="n">09</span><span class="l">dage</span></div><div class="cd"><span class="n">04</span><span class="l">timer</span></div><div class="cd"><span class="n">12</span><span class="l">min</span></div><div class="cd"><span class="n">33</span><span class="l">sek</span></div><div class="cd-cap">til Fødselsdag – Vincent</div></div>
+  <div class="wx one">
+    <div class="wxc"><h4>☀️ Solskinsbarometer</h4>
+      <div class="suns" style="font-size:1.6rem">☀︎☀︎☀︎☀︎☁︎</div>
+      <div class="sunbar" style="height:12px"><i style="width:72%"></i></div>
+      <div class="big" style="margin-top:6px">7 timer sol</div><div class="sub">forventet på Vincents fødselsdag, 9. dec. · 4 °C</div></div>
+  </div>
+  <p class="note">Ejeren kan slå vejret fra under Indstillinger → Familie</p>
+  <div class="tabs2"><span>Maria</span><span>Rasmus</span><span class="on">Vincent</span></div>
+  <div class="mockwish"><span class="m-img" style="font-size:1.6rem;width:42px;height:42px;display:grid;place-items:center;background:var(--bg2);border-radius:8px">🦖</span><span><b>Fossil-sæt</b><br><small>349 kr.</small></span></div>
+</div>
+</body></html>
