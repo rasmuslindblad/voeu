@@ -82,7 +82,7 @@ function getOnce({ url, ip, port }, { timeoutMs, maxBytes }) {
         return o && o.all ? cb(null, [{ address: ip, family }]) : cb(null, ip, family);
       },
       headers: {
-        "user-agent": "Mozilla/5.0 (compatible; NegaiBot/1.0)",
+        "user-agent": "Mozilla/5.0 (compatible; VoeuBot/1.0)",
         accept: "text/html,application/xhtml+xml",
         "accept-language": "da,en;q=0.8",
         "accept-encoding": "gzip, deflate, br",

@@ -1,4 +1,4 @@
-# Negai
+# Voeu
 
 Ønskelister for familien. Ingen login, ingen reklamer. Hver person har en liste; alle andre i familien kan se, hvad der er reserveret eller købt, undtagen den, ønsket er til.
 

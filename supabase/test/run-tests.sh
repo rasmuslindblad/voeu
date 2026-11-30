@@ -3,7 +3,7 @@
 # Brug:  PGUSER=postgres ./run-tests.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-DB=${DB:-negai_test}
+DB=${DB:-voeu_test}
 psql -v ON_ERROR_STOP=1 -q -d postgres -c "drop database if exists $DB" -c "create database $DB"
 psql -v ON_ERROR_STOP=1 -q -d $DB -f stub.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../001_schema.sql
