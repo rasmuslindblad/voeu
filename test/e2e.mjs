@@ -41,6 +41,15 @@ await A.page.waitForSelector("#countdown .cd");
 check("nedtælling til Jul vises (4 enheder)", (await A.page.locator("#countdown .cd").count()) === 4);
 const nums = await A.page.locator("#countdown .n").allInnerTexts();
 check("nedtællingen viser rigtige tal (ikke NaN)", nums.length === 4 && nums.every((n) => /^\d+$/.test(n.trim())) && Number(nums[0]) <= 366, nums.join(","));
+check("indloggede persons navn vises ved indstillinger", (await txt(A.page, ".me .who")).trim() === "Maria");
+const gear = await A.page.locator(".me .gear").boundingBox();
+check("indstillings-ikonet er stort (mindst 26 px)", !!gear && gear.width >= 26 && gear.height >= 26, JSON.stringify(gear));
+const ft = A.page.locator(".famtitle");
+const ftBox = await ft.boundingBox();
+const ftSize = parseFloat(await ft.evaluate((e) => getComputedStyle(e).fontSize));
+check("familienavnet er stort (mindst 32 px)", ftSize >= 32, String(ftSize));
+check("familienavnet står centreret", Math.abs(ftBox.x + ftBox.width / 2 - 215) < 25, JSON.stringify(ftBox));
+check("familienavnet står over nedtællingen", (await ft.innerText()).trim() === "Familien Hansen" && ftBox.y < (await A.page.locator("#countdown").boundingBox()).y);
 check("nedtællingen hedder Jul", (await txt(A.page, ".cd-cap")).includes("Jul"));
 
 // Indstillinger: tilføj personer
@@ -61,6 +70,28 @@ check("personer tilføjet", (await A.page.locator(".page").first().innerText()).
 const roller = await A.page.locator("form[data-form=add-person] [name=kind] option").allInnerTexts();
 check("man kan ikke længere oprette gæster manuelt (kun barn og voksen)", roller.length === 2 && !roller.some((r) => /Gæst/.test(r)), roller.join(" | "));
 check("fødselsdag blev til anledning automatisk", await has(A.page, "Fødselsdag – Vincent", ".page"));
+// Ejeren kan tilføje sin egen fødselsdag
+await A.page.fill("form[data-form=my-profile] [name=birthday]", "1985-06-20");
+await A.page.click("form[data-form=my-profile] button[type=submit]");
+await A.page.waitForFunction(() => document.querySelector(".page").innerText.includes("Fødselsdag – Maria"));
+check("ejeren kan tilføje sin egen fødselsdag (bliver til anledning)", await has(A.page, "Fødselsdag – Maria", ".page"));
+check("fødselsdagen vises på personen", await has(A.page, "født 20. juni 1985", ".page"));
+// Redigér et barn (voksen)
+await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=edit-person]").click();
+await A.page.fill("form[data-form=profile] [name=birthday]", "2017-04-01");
+await A.page.click("form[data-form=profile] button[type=submit]");
+await A.page.waitForFunction(() => document.querySelector(".page").innerText.includes("1. april 2017"));
+check("voksen kan ændre barnets fødselsdag (anledningen følger med)", await has(A.page, "1. april 2017", ".page"));
+await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=edit-person]").click();
+await A.page.fill("form[data-form=profile] [name=birthday]", "");
+await A.page.click("form[data-form=profile] button[type=submit]");
+await A.page.waitForFunction(() => !document.querySelector(".page").innerText.includes("Fødselsdag – Vincent"));
+check("tom fødselsdag fjerner anledningen", !(await has(A.page, "Fødselsdag – Vincent", ".page")));
+await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=edit-person]").click();
+await A.page.fill("form[data-form=profile] [name=birthday]", "2017-03-15");
+await A.page.click("form[data-form=profile] button[type=submit]");
+await A.page.waitForFunction(() => document.querySelector(".page").innerText.includes("15. marts 2017"));
+check("barnets fødselsdag kan sættes igen", true);
 check("barn har ingen invitér-knap", (await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=invite]").count()) === 0);
 
 const invite = async (name) => {
@@ -150,6 +181,7 @@ await B.page.click("[data-act=settings]");
 await B.page.waitForSelector(".page");
 check("gæst ser ingen 'tilføj person' i indstillinger", (await B.page.locator("form[data-form=add-person]").count()) === 0);
 check("gæst ser ingen invitér-knapper", (await B.page.locator("[data-act=invite]").count()) === 0);
+check("gæst kan rette sit navn men har ingen fødselsdag", (await B.page.locator("form[data-form=my-profile] [name=name]").count()) === 1 && (await B.page.locator("form[data-form=my-profile] [name=birthday]").count()) === 0);
 check("gæst ser ikke gæstelinket", !(await has(B.page, "Del med gæster")));
 
 /* ---------------- Skjult status ---------------- */
@@ -196,6 +228,8 @@ check("gæstelinket kan bruges af flere", true);
 await C.page.click("[data-act=settings]");
 await C.page.waitForSelector(".page");
 check("voksen ser gæstelinket", await has(C.page, "Del med gæster"));
+check("voksen kan redigere børn", (await C.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=edit-person]").count()) === 1);
+check("voksen kan ikke redigere en anden voksen (ejeren)", (await C.page.locator(".prow", { hasText: "Maria" }).locator("[data-act=edit-person]").count()) === 0);
 check("kun ejeren kan lave nyt gæstelink", (await C.page.locator("[data-act=rotate-guest]").count()) === 0);
 await C.page.click("[data-act=home]");
 await A.page.click("[data-act=settings]");

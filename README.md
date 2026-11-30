@@ -51,7 +51,7 @@ Et nyt magisk link gør, at det gamle holder op med at virke. Der gemmes kun et 
 # Databasen og adgangsreglerne (86 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (60 kontroller, inkl. CSP).
+# Hele appen i en rigtig browser mod lokal Postgres (73 kontroller, inkl. CSP).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)

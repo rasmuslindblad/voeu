@@ -56,11 +56,14 @@ p { margin: 0; }
 
 /* ---------- Top ---------- */
 .top { padding: 22px 16px 6px; text-align: center; max-width: 760px; margin: 0 auto; position: relative; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.topbar .fam { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fam select, .fam .famname { font: inherit; font-size: .9rem; color: var(--ink-soft); background: transparent; border: 0; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fam select { cursor: pointer; padding: 4px 2px; }
-.iconbtn { all: unset; cursor: pointer; font-size: 1.15rem; padding: 6px 10px; border-radius: 999px; color: var(--ink-soft); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.me { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 16px; border-radius: 999px; color: var(--green); border: 1px solid transparent; transition: background .15s, border-color .15s; }
+.me:hover, .me:focus-visible { background: rgba(31, 75, 58, .08); border-color: var(--line); }
+.me .who { font-weight: 500; font-size: 1rem; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.me .gear { flex: none; }
+.famtitle { font-family: var(--serif); font-weight: 600; font-size: clamp(2.2rem, 8vw, 3.2rem); line-height: 1.05; color: var(--green); margin: 4px 0 6px; padding: 0 12px; text-align: center; overflow-wrap: anywhere; }
+.famsel { font: inherit; font-family: var(--serif); font-weight: 600; font-size: inherit; line-height: inherit; color: inherit; background: transparent; border: 0; text-align: center; text-align-last: center; cursor: pointer; max-width: 100%; }
+.iconbtn { all: unset; cursor: pointer; font-size: 1.4rem; padding: 6px 12px; border-radius: 999px; color: var(--ink-soft); }
 .iconbtn:hover { background: rgba(31, 75, 58, .08); color: var(--ink); }
 
 .countdown {

@@ -20,6 +20,8 @@
   const kr = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " kr.";
   const genitive = (name) => (/[sxz]$/i.test(name) ? name + "'" : name + "s");
   const KIND = { adult: "Voksen", child: "Barn", guest: "Gæst" };
+  // Indstillings-ikon (tandhjul), tegnet som SVG så det ser ens ud på alle enheder
+  const GEAR = '<svg class="gear" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
   let toastTimer;
   function toast(msg, bad) {
@@ -238,16 +240,17 @@
       return `<button class="tab" role="tab" aria-selected="${p.id === S.tab}" data-act="tab" data-id="${p.id}">${esc(p.name)}<span class="count">${open || ""}</span></button>`;
     }).join("");
     const switcher = S.memberships.length > 1
-      ? `<select aria-label="Skift familie" data-change="family">${S.memberships.map((m) => `<option value="${m.family_id}" ${m.family_id === S.fid ? "selected" : ""}>${esc(m.family_name)}</option>`).join("")}</select>`
-      : `<span class="famname">${esc(S.family.name)}</span>`;
+      ? `<select class="famsel" aria-label="Skift familie" data-change="family">${S.memberships.map((m) => `<option value="${m.family_id}" ${m.family_id === S.fid ? "selected" : ""}>${esc(m.family_name)}</option>`).join("")}</select>`
+      : esc(S.family.name);
     const mine = cur && cur.id === S.me.person_id;
     const wishes = cur ? sortedWishes(cur.id) : [];
     root().innerHTML = `
       <header class="top">
         <div class="topbar">
-          <div class="fam"><span class="brand">Voeu</span>${switcher}</div>
-          <button class="iconbtn" data-act="settings" aria-label="Indstillinger">⚙</button>
+          <span class="brand">Voeu<i>✦</i></span>
+          <button class="me" data-act="settings" aria-label="Indstillinger for ${esc(S.me.person_name)}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
         </div>
+        <h1 class="famtitle">${switcher}</h1>
         <div id="countdown" class="countdown"></div>
         <nav class="tabs" role="tablist" aria-label="Personer">${tabs}</nav>
       </header>
@@ -462,13 +465,14 @@
     const owner = S.me.is_owner, adult = isAdult();
     const people = S.people.map((p) => {
       const canInvite = owner && p.kind !== "child";
-      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}`;
+      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}${p.birthday ? " · født " + fmtDate(p.birthday) : ""}`;
       return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${sub}</div></div><div class="acts">
+        ${canEditPerson(p) && p.id !== S.me.person_id ? `<button class="btn small" data-act="edit-person" data-id="${p.id}">Redigér</button>` : ""}
         ${canInvite ? `<button class="btn small" data-act="invite" data-id="${p.id}">${p.claimed_at ? "Nyt link" : "Invitér"}</button>` : ""}
         ${owner && !p.is_owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">Fjern</button>` : ""}</div></div>`;
     }).join("");
     const events = S.events.slice().sort((a, b) => a.event_date.localeCompare(b.event_date)).map((e) =>
-      `<div class="prow"><div class="who"><b>${esc(e.name)}</b><div class="sub">${esc(e.event_date)}${e.recurring ? " · gentages hvert år" : ""}</div></div>
+      `<div class="prow"><div class="who"><b>${esc(e.name)}</b><div class="sub">${esc(fmtDate(e.event_date))}${e.recurring ? " · gentages hvert år" : ""}</div></div>
        <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">Fjern</button>` : ""}</div></div>`).join("");
     root().innerHTML = `
       <div class="page">
@@ -476,6 +480,14 @@
 
         <section class="card section"><h2>Mig</h2>
           <p>Du er <b>${esc(S.me.person_name)}</b> i <b>${esc(S.family.name)}</b> (${KIND[S.me.kind].toLowerCase()}${owner ? ", ejer" : ""}).</p>
+          <form data-form="my-profile">
+            <div class="row2">
+              <label>Dit navn<input name="name" type="text" maxlength="60" required value="${esc(S.me.person_name)}"></label>
+              ${S.me.kind !== "guest" ? `<label>Din fødselsdag<input name="birthday" type="date" value="${esc((personById(S.me.person_id) || {}).birthday ? String(personById(S.me.person_id).birthday).slice(0, 10) : "")}"></label>` : ""}
+            </div>
+            <p class="err" data-err></p>
+            <div><button class="btn" type="submit">Gem</button></div>
+          </form>
           <p class="hint">Enheds-id (giv det kun til support, hvis du bliver bedt om det):</p>
           <div class="mono">${esc(S.uid)}</div>
           <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
@@ -529,6 +541,40 @@
 
         <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
       </div>`;
+  }
+
+  /* ---------- Profil: navn og fødselsdag ---------- */
+  const fmtDate = (d) => {
+    const [y, m, day] = String(d).slice(0, 10).split("-").map(Number);
+    return `${day}. ${["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"][m - 1]}${y > 1900 ? " " + y : ""}`;
+  };
+  // Gemmer navn/fødselsdag og holder fødselsdags-anledningen i takt (voksne og børn har en)
+  async function saveProfile(pid, name, birthday) {
+    const p = personById(pid);
+    await q(sb.from("people").update({ name, birthday: birthday || null }).eq("id", pid).select("id"));
+    if (p.kind !== "guest" && isAdult()) {
+      const ev = S.events.find((e) => e.person_id === pid && e.kind === "birthday");
+      if (birthday) {
+        const row = { name: `Fødselsdag – ${name}`, event_date: birthday, recurring: true };
+        if (ev) await q(sb.from("events").update(row).eq("id", ev.id).select("id"));
+        else await q(sb.from("events").insert({ family_id: S.fid, kind: "birthday", person_id: pid, ...row }));
+      } else if (ev) {
+        await q(sb.from("events").delete().eq("id", ev.id));
+      }
+    }
+  }
+  const canEditPerson = (p) => p.id === S.me.person_id || S.me.is_owner || (isAdult() && p.kind !== "adult");
+  function openProfileDialog(pid) {
+    const p = personById(pid);
+    $("#dlg").innerHTML = `<form class="card dlg" data-form="profile" data-id="${p.id}">
+      <h3>Redigér ${esc(p.name)}</h3>
+      <label>Navn<input name="name" type="text" maxlength="60" required value="${esc(p.name)}"></label>
+      ${p.kind !== "guest" ? `<label>Fødselsdag<input name="birthday" type="date" value="${esc(p.birthday ? String(p.birthday).slice(0, 10) : "")}"></label>
+      <p class="hint">Fødselsdagen bliver til en anledning med nedtælling.</p>` : ""}
+      <p class="err" data-err></p>
+      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Gem</button></div>
+    </form>`;
+    $("#dlg").showModal();
   }
 
   function showLink(title, token, who) {
@@ -611,6 +657,7 @@
       case "del-person":
         if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
+      case "edit-person": return openProfileDialog(id);
       case "rotate-guest":
         if (!confirm("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen.")) return;
         await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderSettings(); toast("Nyt link lavet ✓"); });
@@ -645,6 +692,14 @@
         const fid = await q(sb.rpc("create_family", { p_family_name: f.family.value, p_my_name: f.me.value }));
         ls.set("voeu_fid", fid);
         return route();
+      }
+      if (kind === "my-profile" || kind === "profile") {
+        const pid = kind === "profile" ? f.dataset.id : S.me.person_id;
+        await saveProfile(pid, f.name.value.trim(), f.birthday ? f.birthday.value : "");
+        if (kind === "profile") $("#dlg").close();
+        await loadMemberships(); await loadFamily();
+        toast("Gemt ✓");
+        return renderSettings();
       }
       if (kind === "guest-join") {
         const r = await q(sb.rpc("join_as_guest", { p_token: f.dataset.token, p_name: f.name.value }));
