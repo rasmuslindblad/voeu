@@ -35,6 +35,7 @@
     if (/row-level security|permission denied/i.test(m)) return "Det har du ikke ret til.";
     if (/duplicate key/i.test(m)) return "Det findes allerede.";
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Ingen forbindelse. Prøv igen.";
+    if (/schema cache|Could not find the function|relation .* does not exist|PGRST20\d/i.test(m)) return "Databasen er ikke sat helt op endnu. Kør SQL-filerne i supabase-mappen (se README), og prøv igen.";
     return m;
   }
   // Kør en Supabase-forespørgsel; kast fejl, returnér data
