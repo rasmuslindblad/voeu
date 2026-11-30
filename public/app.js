@@ -207,6 +207,68 @@
     root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="lead">${T("Noget gik galt.")}</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">${T("Prøv igen")}</button></div></div>`;
   }
 
+
+  /* --- Kort introfilm (animeret, oversat) og "læg på hjemmeskærmen" --- */
+  const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const platform = () => {
+    const ua = navigator.userAgent || "";
+    if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
+    return /Android/.test(ua) ? "android" : "desktop";
+  };
+  let deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
+  window.addEventListener("appinstalled", () => { deferredInstall = null; document.querySelectorAll("[data-act=install]").forEach((b) => b.remove()); });
+  const installBtn = (cls = "btn small") => isStandalone() ? "" : `<button class="${cls}" type="button" data-act="install">📲 ${T("Læg på hjemmeskærmen")}</button>`;
+  async function doInstall() {
+    if (deferredInstall) {
+      const ev = deferredInstall; deferredInstall = null;
+      try { await ev.prompt(); await ev.userChoice; } catch {}
+      return;
+    }
+    const pf = platform();
+    const inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|MicroMessenger/i.test(navigator.userAgent || "");
+    const steps = pf === "ios"
+      ? [T("Åbn Voeu i Safari."), T("Tryk på Del-knappen (firkanten med en pil op) i bunden eller toppen."), T("Rul ned og vælg \"Føj til hjemmeskærm\"."), T("Tryk \"Tilføj\". Nu ligger Voeu som en app på din hjemmeskærm.")]
+      : pf === "android"
+        ? [T("Åbn Voeu i Chrome."), T("Tryk på menuen ⋮ øverst til højre."), T("Vælg \"Installér app\" eller \"Føj til startskærm\"."), T("Bekræft. Nu ligger Voeu som en app på din startskærm.")]
+        : [T("Brug Chrome eller Edge."), T("Klik på installér-ikonet yderst i adresselinjen, eller åbn menuen og vælg \"Installér Voeu\"."), T("I Safari på Mac: Arkiv → Føj til Dock.")];
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>${T("Læg Voeu på hjemmeskærmen")}</h3>
+      <p>${T("Så åbner Voeu som en almindelig app uden browser-linjer, og du behøver ikke finde linket igen.")}</p>
+      ${inApp ? `<p class="err">${T("Du er i en app-browser. Åbn linket i Safari eller Chrome først.")}</p>` : ""}
+      <ol class="steps">${steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+      <div class="dlg-actions"><span class="grow"></span><button class="btn primary" data-act="close">${T("Luk")}</button></div></div>`;
+    $("#dlg").showModal();
+  }
+
+  const FILM = () => [
+    { icon: "🎁", title: T("Opret familien"), text: T("Skriv familiens navn og dit eget. Ingen login og ingen adgangskode."),
+      mock: `<div class="m-in">${esc(T("Fx Familien Hansen"))}</div><div class="m-btn">${T("Opret familie")}</div>` },
+    { icon: "🔗", title: T("Læg ønsker ind"), text: T("Indsæt et link til en vare, så henter Voeu titel, pris og billede."),
+      mock: `<div class="m-in">https://butik.dk/lego-rumfaerge</div><div class="m-card"><span class="m-img">🧱</span><span><b>${esc(T("LEGO rumfærge"))}</b><br><small>${esc(kr(499))}</small></span></div>` },
+    { icon: "💌", title: T("Del med familien"), text: T("Send et link til bedsteforældre og venner. De kan se listerne og reservere, uden login."),
+      mock: `<div class="m-btn">${T("Del")}</div><div class="m-chips"><span>${esc(T("Mormor"))}</span><span>${esc(T("Morfar"))}</span><span>${esc(T("Onkel Jens"))}</span></div>` },
+    { icon: "🤫", title: T("Overraskelsen bevares"), text: T("Alle kan se, hvad der er reserveret, undtagen den, ønsket er til. Så køber ingen det samme."),
+      mock: `<div class="m-card"><span class="m-img">🧱</span><span><b>${esc(T("LEGO rumfærge"))}</b><br><small class="ok">${esc(T("Reserveret af {name}", { name: T("Mormor") }))}</small></span></div>` },
+    { icon: "📲", title: T("Læg den på hjemmeskærmen"), text: T("Så åbner Voeu som en app, med ét tryk."),
+      mock: `<div class="m-app"><img src="icons/icon-192.png" alt="" width="56" height="56"><small>Voeu</small></div>` },
+  ];
+  let filmTimer = null, filmI = 0;
+  const filmHtml = () => `<div class="film" id="film" role="group" aria-label="${esc(T("Sådan virker Voeu"))}">
+    <div class="film-stage" data-act="film-next" id="film-stage"></div>
+    <div class="film-dots" id="film-dots"></div></div>`;
+  function filmShow(i, user) {
+    const box = document.getElementById("film-stage");
+    if (!box) { clearInterval(filmTimer); filmTimer = null; return; }
+    const sc = FILM(); filmI = ((i % sc.length) + sc.length) % sc.length; const f = sc[filmI];
+    box.innerHTML = `<div class="film-scene"><div class="film-ic">${f.icon}</div><div class="film-mock">${f.mock}</div><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p>${filmI === sc.length - 1 ? installBtn("btn small primary") : ""}</div>`;
+    document.getElementById("film-dots").innerHTML = sc.map((_, k) => `<button type="button" data-act="film-go" data-id="${k}" aria-label="${k + 1}" class="${k === filmI ? "on" : ""}"></button>`).join("");
+    if (user) { clearInterval(filmTimer); filmTimer = null; }
+  }
+  function filmStart() {
+    clearInterval(filmTimer); filmTimer = null; filmShow(0);
+    if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) filmTimer = setInterval(() => filmShow(filmI + 1), 5000);
+  }
+
   /* --- Velkomst: opret familie eller brug link --- */
   function renderWelcome() {
     root().innerHTML = `
@@ -214,6 +276,7 @@
         <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
         <h1>${T("Velkommen")}</h1>
         <p class="lead">${T("Ønskelister for hele familien. Ingen login, ingen reklamer.")}</p>
+        ${filmHtml()}
         <form data-form="create-family">
           <label>${T("Familiens navn")}<input name="family" type="text" maxlength="80" required placeholder="${esc(T("Fx Familien Hansen"))}"></label>
           <label>${T("Dit navn")}<input name="me" type="text" maxlength="60" required placeholder="${esc(T("Fx Maria"))}"></label>
@@ -228,7 +291,9 @@
           <button class="btn wide" type="submit">${T("Brug linket")}</button>
         </form>
         <div class="langrow">${langSelect()}</div>
+        ${isStandalone() ? "" : `<div class="langrow">${installBtn()}</div>`}
       </div></div>`;
+    filmStart();
   }
 
   async function doJoin(token) {
@@ -606,6 +671,7 @@
             <div><button class="btn" type="submit">${T("Gem")}</button></div>
           </form>
           <div class="langrow" style="justify-content:flex-start">${langSelect()}</div>
+          ${isStandalone() ? "" : `<div>${installBtn()}</div>`}
           <p class="hint">${T("Enheds-id (giv det kun til support, hvis du bliver bedt om det):")}</p>
           <div class="mono">${esc(S.uid)}</div>
           <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">${T("Kopiér enheds-id")}</button></div>
@@ -870,6 +936,9 @@
       case "edit-person": return openProfileDialog(id);
       case "export-data": return attempt(exportMyData);
       case "logout": return openLogoutDialog();
+      case "install": return doInstall();
+      case "film-next": return filmShow(filmI + 1, true);
+      case "film-go": return filmShow(Number(id), true);
       case "logout-confirm": return doLogout();
       case "recovery-link": {
         const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: S.me.person_id })));

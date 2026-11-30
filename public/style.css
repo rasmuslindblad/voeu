@@ -225,3 +225,30 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .langrow { display:flex; justify-content:center; margin:18px 0 0; }
 .langsel select { font:inherit; padding:8px 12px; border-radius:10px; border:1px solid var(--line, #d9d4c7); background:var(--card, #fffdf8); color:inherit; }
+
+/* Introfilm og installér-hjælp */
+.film { margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--bg), var(--bg2)); overflow: hidden; }
+.film-stage { cursor: pointer; min-height: 290px; display: grid; align-items: center; padding: 14px 16px 6px; text-align: center; }
+.film-scene { display: grid; gap: 8px; justify-items: center; animation: filmIn .5s ease both; }
+.film-ic { font-size: 2.2rem; animation: filmPop .6s .1s ease both; }
+.film-scene h3 { font-family: var(--serif); font-size: 1.5rem; color: var(--green); }
+.film-scene p { font-size: .88rem; color: var(--ink-soft); max-width: 30ch; }
+.film-mock { display: grid; gap: 8px; width: 100%; max-width: 270px; font-size: .85rem; animation: filmPop .6s .3s ease both; justify-items: center; }
+.m-in { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink-soft); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.m-btn { padding: 8px 18px; border-radius: 999px; background: var(--green); color: #fff; font-weight: 600; }
+.m-card { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; animation: filmPop .6s .9s ease both; }
+.m-img { font-size: 1.6rem; width: 42px; height: 42px; display: grid; place-items: center; background: var(--bg2); border-radius: 8px; }
+.m-card .ok { color: var(--green); }
+.m-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.m-chips span { padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); animation: filmPop .5s ease both; }
+.m-chips span:nth-child(2) { animation-delay: .5s; } .m-chips span:nth-child(3) { animation-delay: .8s; }
+.m-app { display: grid; gap: 4px; justify-items: center; }
+.m-app img { border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.2); animation: filmPop .7s .5s ease both; }
+.film-dots { display: flex; justify-content: center; gap: 4px; padding: 0 0 8px; }
+.film-dots button { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; position: relative; }
+.film-dots button::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--line); }
+.film-dots button.on::after { background: var(--green); }
+.steps { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+@keyframes filmIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes filmPop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .film-scene, .film-ic, .film-mock, .m-card, .m-chips span, .m-app img { animation: none; } }

@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (150 kontroller, inkl. CSP og sprog).
+# Hele appen i en rigtig browser mod lokal Postgres (157 kontroller, inkl. CSP, sprog og introfilm).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -79,6 +79,9 @@ node test/i18n.test.mjs
 
 ## Sprog
 Appen findes på dansk (kildesprog), engelsk og svensk. Sproget vælges ud fra browseren og kan skiftes på velkomstsiden og under Indstillinger → Mig. Teksterne ligger i `public/i18n.js`; dansk tekst i `app.js` er nøglen. Nye tekster skrives som `T("dansk tekst")` og tilføjes i begge sprog (`node test/i18n.test.mjs` fejler ellers). Privatlivspolitik og vilkår findes også som `-en`/`-sv`-sider; de er vejledende oversættelser, og den danske version gælder. Support-/adminsiden er kun på dansk.
+
+## Introfilm og hjemmeskærm
+Velkomstsiden har øverst en kort, animeret introfilm (5 scener, på brugerens sprog, tryk for næste). Den er bygget i HTML/CSS i `app.js` (`FILM`), så den er oversat, vejer næsten intet og virker med CSP. Knappen "Læg på hjemmeskærmen" findes på velkomstsiden, i filmens sidste scene og under Indstillinger → Mig. På Android/Chrome/Edge åbner den det rigtige installationsvindue; på iPhone (hvor Apple ikke tillader en knap) og andre viser den en trin-for-trin-vejledning. Knappen skjules, når appen allerede kører som installeret app.
 
 ## Kendte begrænsninger og næste skridt
 - **Ejerens tabte telefon:** Ejeren bør gemme et *Gendannelseslink* (Indstillinger). Ellers kræves support.

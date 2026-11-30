@@ -547,6 +547,36 @@ check("ejeren kan slette familien og alle data", sql("select (select count(*) fr
   await xx.ctx.close();
 }
 
+
+/* ---------------- Introfilm og hjemmeskærm ---------------- */
+{
+  const ctx = await browser.newContext({ locale: "da-DK", viewport: { width: 430, height: 900 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => { fails++; console.log(`FAIL  JS-fejl (film): ${e.message}`); });
+  await page.goto(BASE);
+  await page.waitForSelector("#film .film-scene");
+  check("introfilmen ligger øverst på velkomstsiden (før formularen)", await page.evaluate(() => document.querySelector("#film").getBoundingClientRect().top < document.querySelector("form[data-form=create-family]").getBoundingClientRect().top));
+  check("film: scene 1 vises, 5 prikker", (await page.locator(".film-dots button").count()) === 5 && await has(page, "Opret familien", "#film"));
+  await page.click("#film-stage");
+  check("tryk på filmen går til næste scene", await has(page, "Læg ønsker ind", "#film") && await has(page, "499 kr.", "#film"));
+  await page.click(".film-dots button:nth-child(5)");
+  check("film: sidste scene har installér-knap", (await page.locator("#film [data-act=install]").count()) === 1);
+  await page.click("#film [data-act=install]");
+  await page.waitForSelector("#dlg[open]");
+  check("iPhone: vejledning nævner Del-knappen og Føj til hjemmeskærm", await has(page, "Del-knappen", "#dlg") && await has(page, "Føj til hjemmeskærm", "#dlg"));
+  await shot(page, "12-installer-ios");
+  await page.click("#dlg [data-act=close]");
+  check("installér-knap også under formularen", (await page.locator("button[data-act=install]").count()) >= 2);
+  await ctx.close();
+  const sa = await browser.newContext({ locale: "da-DK", viewport: { width: 430, height: 900 } });
+  const p2 = await sa.newPage();
+  await p2.addInitScript(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => /standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q); });
+  await p2.goto(BASE);
+  await p2.waitForSelector("#film");
+  check("installeret som app: ingen installér-knap", (await p2.locator("[data-act=install]").count()) === 0);
+  await sa.close();
+}
+
 await browser.close();
 console.log(`\n${passes} bestået, ${fails} fejlet`);
 process.exit(fails ? 1 : 0);
