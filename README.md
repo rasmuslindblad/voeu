@@ -30,7 +30,7 @@ Skrifter og Supabase-klienten ligger i repoet (`public/fonts`, `public/vendor`),
 ### 1. Supabase
 1. Opret et projekt (region i EU).
 2. Authentication → Sign In / Providers → slå **Allow anonymous sign-ins** til. Slå også **CAPTCHA/rate limits** til, før appen deles bredt.
-3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql`, `003_guest_link.sql`, `004_share_links_countdown_feedback.sql` og `005_guest_lockdown.sql` (ét ad gangen, i den rækkefølge).
+3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql`, `003_guest_link.sql`, `004_share_links_countdown_feedback.sql`, `005_guest_lockdown.sql` og `006_privacy.sql` (ét ad gangen, i den rækkefølge).
 4. Advisors → Security Advisor: gennemgå advarsler.
 5. Indsæt *Project URL* og *publishable key* i `public/config.js`. **Aldrig** secret/service_role-nøglen.
 
@@ -49,13 +49,18 @@ Skrifter og Supabase-klienten ligger i repoet (`public/fonts`, `public/vendor`),
 
 Et nyt magisk link gør, at det gamle holder op med at virke. Der gemmes kun et hash af links, så ingen kan finde et eksisterende link frem; man kan kun lave et nyt.
 
+## Privatliv
+Privatlivspolitik (`public/privatliv.html`) og vilkår (`public/vilkaar.html`) vises i appen. De indeholder gule felter (`[UDFYLD: …]`), som skal udfyldes, før appen deles med andre. Interne dokumenter (fortegnelse, databehandlere, procedurer og konsekvensanalyse) ligger i [`docs/privatliv/`](docs/privatliv/README.md) sammen med en tjekliste. Det er et udkast og ikke juridisk rådgivning.
+
+Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet), *Forlad familien og slet mine data*, rettelse af navn/fødselsdag og sletning af hele familien (ejeren).
+
 ## Tests
 
 ```bash
-# Databasen og adgangsreglerne (152 kontroller). Kræver psql/Postgres lokalt.
+# Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (112 kontroller, inkl. CSP).
+# Hele appen i en rigtig browser mod lokal Postgres (128 kontroller, inkl. CSP).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)

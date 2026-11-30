@@ -405,6 +405,53 @@ check("Mormors gamle telefon har mistet adgangen", true);
 check("handlinger er logget (søgning + link)", sql("select count(*) from public.audit_log") === "2", sql("select count(*) from public.audit_log"));
 check("gamle link kan ikke findes frem (kun hash gemmes)", sql(`select count(*) from public.people where invite_hash like '%${linkMormor.split("/").pop().slice(0, 12)}%'`) === "0");
 
+/* ---------------- Privatliv ---------------- */
+for (const [fil, ord] of [["privatliv.html", "Privatlivspolitik"], ["vilkaar.html", "Vilkår"]]) {
+  const r = await fetch(`${BASE}/${fil}`);
+  const t = await r.text();
+  check(`siden ${fil} findes og har indhold`, r.status === 200 && t.includes(ord) && t.includes("Voeu"), String(r.status));
+}
+const PV = await device("Læser af privatlivspolitik");
+await PV.page.goto(BASE + "/privatliv.html");
+check("privatlivspolitikken kan læses i browseren (uden CSP-brud)", (await has(PV.page, "Hvilke oplysninger behandler vi")) && (await has(PV.page, "Dine rettigheder")));
+await PV.page.goto(BASE + "/vilkaar.html");
+check("vilkårene kan læses i browseren", await has(PV.page, "Ejerens og de voksnes ansvar"));
+
+// En ny gæst (Leif) henter sine data, sender et forslag og forlader familien
+const L = await device("Gæst Leif");
+await L.page.goto(nytGaesteLink);
+await L.page.waitForSelector("form[data-form=guest-join]");
+check("gæste-siden henviser til vilkår og privatliv", (await L.page.locator("form[data-form=guest-join] a[href='privatliv.html']").count()) === 1 && (await L.page.locator("form[data-form=guest-join] a[href='vilkaar.html']").count()) === 1);
+await L.page.fill("form[data-form=guest-join] [name=name]", "Gæst Leif");
+await L.page.click("form[data-form=guest-join] button[type=submit]");
+await L.page.waitForSelector(".tabs");
+check("forsiden har links til privatliv og vilkår", (await L.page.locator(".foot a[href='privatliv.html']").count()) === 1 && (await L.page.locator(".foot a[href='vilkaar.html']").count()) === 1);
+await L.page.click(".foot [data-act=feedback]");
+await L.page.fill("form[data-form=feedback] [name=message]", "Forslag fra Leif");
+await L.page.click("form[data-form=feedback] button[type=submit]");
+await L.page.waitForFunction(() => document.getElementById("toast").innerText.includes("Tak"));
+check("Leifs forslag ligger i databasen", sql("select count(*) from public.feedback where message = 'Forslag fra Leif'") === "1");
+await L.page.click("[data-act=settings]");
+await L.page.waitForSelector("[data-act=export-data]");
+const [dl] = await Promise.all([L.page.waitForEvent("download"), L.page.click("[data-act=export-data]")]);
+const mine = JSON.parse((await import("node:fs")).readFileSync(await dl.path(), "utf8"));
+check("'Hent mine data' giver en fil med navn, rolle og familie", mine.person.navn === "Gæst Leif" && mine.person.rolle === "Gæst" && mine.familie === "Familien Hansen", JSON.stringify(mine.person));
+check("...og med eget forslag", mine.mine_forslag.length === 1 && mine.mine_forslag[0].tekst === "Forslag fra Leif");
+check("...men ingen andre personers oplysninger", !JSON.stringify(mine).includes("Rasmus") && !JSON.stringify(mine).includes("Maria"));
+check("indstillinger henviser til privatlivspolitik og vilkår", (await L.page.locator(".page a[href='privatliv.html']").count()) === 1);
+await L.page.click("[data-act=leave-family]");
+await L.page.waitForSelector("form[data-form=create-family]");
+check("gæsten kan forlade familien og er derefter uden adgang", true);
+check("personen er slettet fra databasen", sql("select count(*) from public.people where name = 'Gæst Leif'") === "0");
+check("...og forslaget fra den, der forlod familien, er slettet", sql("select count(*) from public.feedback where message = 'Forslag fra Leif'") === "0");
+
+// Ejeren: kan hente sine data, men ikke "forlade" (kun slette familien)
+await home(A.page);
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-act=export-data]");
+check("ejeren kan hente sine data", true);
+check("ejeren har ikke 'forlad familien' (kun slet familien)", (await A.page.locator("[data-act=leave-family]").count()) === 0);
+
 /* ---------------- Sletning ---------------- */
 A.page.removeAllListeners("dialog");
 A.page.on("dialog", (d) => d.accept("Familien Hansen"));

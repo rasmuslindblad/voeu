@@ -314,6 +314,43 @@ select test.eq('liste-gæst (Vincent) ser samme, men ikke Marias fødselsdag', (
 select test.login(:maria);
 update public.people set countdown_event_id = null where id = :'p_vincent';
 
+\echo '--- 6f. Privatliv: forlad familien og oprydning ---'
+-- Tante Lis (begrænset gæst) sender et forslag og forlader familien
+select test.login('cccccccc-cccc-cccc-cccc-cccccccccccc');
+insert into public.feedback (message, family_id) values ('Forslag fra Tante Lis', :'fid');
+select test.fails('uden for familien kan man ikke forlade den', format('select public.leave_family(%L)', :'fid2'));
+select public.leave_family(:'fid');
+select test.eq('efter at have forladt familien har enheden ingen adgang', (select count(*) from public.my_memberships()), 0::bigint);
+select test.eq('...og ser ingen ønsker', (select count(*) from public.wishes), 0::bigint);
+reset role;
+select test.eq('personen er slettet', (select count(*) from public.people where name = 'Tante Lis'), 0::bigint);
+select test.eq('forslag fra den, der forlod familien, er slettet', (select count(*) from public.feedback where message = 'Forslag fra Tante Lis'), 0::bigint);
+select test.eq('andres forslag er urørte', (select count(*) from public.feedback), 10::bigint);
+
+-- Ejeren kan ikke forlade (kun slette familien)
+select test.login(:maria);
+select test.fails('ejeren kan ikke forlade familien', format('select public.leave_family(%L)', :'fid'));
+
+-- Gerda (gæst) reserverer en gave og forlader familien: reservationen bliver anonym
+select test.login('ffffffff-ffff-ffff-ffff-ffffffffffff');
+select public.join_as_guest(:'gtok2', 'Gerda');
+insert into public.claims (wish_id, status) values (:'w_charlie', 'reserved');
+select public.leave_family(:'fid');
+select test.login(:maria);
+select test.eq('reservationen står tilbage som anonym (ingen person)', (select count(*) from public.claims where wish_id = :'w_charlie' and by_person_id is null), 1::bigint);
+reset role;
+select test.eq('Gerda er slettet', (select count(*) from public.people where name = 'Gerda'), 0::bigint);
+
+-- Ønsker uden modtager slettes, når personen fjernes
+select test.login(:maria);
+insert into public.people (family_id, name, kind) values (:'fid', 'Voksen X', 'adult') returning id as p_x \gset
+insert into public.wishes (family_id, title) values (:'fid', 'Kun til Voksen X') returning id as w_kun_x \gset
+insert into public.wishes (family_id, title) values (:'fid', 'Fælles Maria og Voksen X') returning id as w_fael_x \gset
+insert into public.wish_people values (:'w_kun_x', :'p_x'), (:'w_fael_x', :'p_x'), (:'w_fael_x', :'p_maria');
+select test.eq('ejeren kan fjerne personen', test.affected(format('delete from public.people where id = %L', :'p_x')), 1::bigint);
+select test.eq('ønsker, der kun hørte til personen, er slettet', (select count(*) from public.wishes where id = :'w_kun_x'), 0::bigint);
+select test.eq('det fælles ønske består, fordi Maria stadig er modtager', (select count(*) from public.wishes where id = :'w_fael_x'), 1::bigint);
+
 \echo '--- 7. Gendannelse efter tabt telefon ---'
 select test.login(:maria);
 select public.create_invite(:'p_maria') as tok_gen \gset

@@ -183,6 +183,7 @@
           <label>Dit navn<input name="me" type="text" maxlength="60" required placeholder="Fx Maria"></label>
           <p class="err" data-err></p>
           <button class="btn primary wide" type="submit">Opret familie</button>
+          <p class="legal">Ved at oprette en familie accepterer du <a href="vilkaar.html" target="_blank" rel="noopener">vilkårene</a>. Læs <a href="privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
         </form>
         <div class="split">eller</div>
         <form data-form="paste-link">
@@ -232,6 +233,7 @@
         <p class="hint">Dit navn vises, når du reserverer en gave, så de andre kan se, hvem der køber den.</p>
         <p class="err" data-err></p>
         <button class="btn primary wide" type="submit">Åbn ønskelisterne</button>
+        <p class="legal">Du accepterer <a href="vilkaar.html" target="_blank" rel="noopener">vilkårene</a>. Læs <a href="privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
       </form></div></div>`;
   }
 
@@ -281,7 +283,8 @@
         <ul class="wishes">${wishes.map(wishRow).join("")}</ul>
         ${wishes.length ? "" : `<p class="empty">${cur ? "Her er endnu ingen ønsker." : "Her er ingen personer endnu."}</p>`}
       </section>
-      <div class="foot"><button class="link" data-act="feedback">💡 Forslag til forbedringer</button></div>`;
+      <div class="foot"><button class="link" data-act="feedback">💡 Forslag til forbedringer</button>
+        <p class="legal"><a href="privatliv.html" target="_blank" rel="noopener">Privatliv</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a></p></div>`;
     if (keepScroll) window.scrollTo(0, y);
     startTick();
   }
@@ -603,6 +606,16 @@
           <div><button class="btn small danger" data-act="delete-family">Slet familien og alle data</button></div>
         </section>` : ""}
 
+        <section class="card section"><h2>Privatliv og mine data</h2>
+          <p>Du kan altid hente en kopi af de oplysninger, Voeu har om dig${owner ? "" : ", eller forlade familien og få dem slettet"}.</p>
+          <div class="dlg-actions">
+            <button class="btn" data-act="export-data">Hent mine data</button>
+            ${owner ? "" : '<button class="btn danger" data-act="leave-family">Forlad familien og slet mine data</button>'}
+          </div>
+          ${owner ? '<p class="hint">Som ejer kan du slette hele familien og alle data under "Familie" ovenfor.</p>' : '<p class="hint">Når du forlader familien, fjernes dit navn, dine egne ønsker og dine forslag. Dine reservationer bliver stående som "ukendt", så andre ikke køber det samme.</p>'}
+          <p class="hint"><a href="privatliv.html" target="_blank" rel="noopener">Privatlivspolitik</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a></p>
+        </section>
+
         <section class="card section"><h2>Forslag til forbedringer</h2>
           <p>Mangler du noget, eller er noget besværligt? Skriv det her, så kommer det med på listen over idéer.</p>
           <div><button class="btn" data-act="feedback">💡 Send et forslag</button></div>
@@ -644,6 +657,32 @@
       <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Gem</button></div>
     </form>`;
     $("#dlg").showModal();
+  }
+
+  /* ---------- Mine data (indsigt og portabilitet) ---------- */
+  async function exportMyData() {
+    const me = personById(S.me.person_id) || {};
+    let fb = [];
+    try { fb = (await q(sb.from("feedback").select("message,status,created_at"))) || []; } catch {}
+    const titleOf = (id) => (S.wishes.find((w) => w.id === id) || {}).title || "";
+    const data = {
+      eksporteret: new Date().toISOString(),
+      familie: S.family.name,
+      person: { navn: me.name || S.me.person_name, rolle: KIND[S.me.kind], ejer: !!S.me.is_owner, foedselsdag: me.birthday || null },
+      enheds_id: S.uid,
+      mine_oensker: S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(S.me.person_id))
+        .map((w) => ({ titel: w.title, link: w.url, billede: w.image, pris_kr: w.price, note: w.note, favorit: w.is_favorite, oprettet: w.created_at })),
+      mine_reservationer: S.claims.filter((c) => c.by_person_id === S.me.person_id)
+        .map((c) => ({ oenske: titleOf(c.wish_id), status: c.status === "bought" ? "købt" : "reserveret", opdateret: c.updated_at })),
+      mine_forslag: fb.map((f) => ({ tekst: f.message, status: f.status, sendt: f.created_at })),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "voeu-mine-data.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast("Dine data er hentet ✓");
   }
 
   /* ---------- Forslag til forbedringer ---------- */
@@ -763,6 +802,11 @@
         if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
       case "edit-person": return openProfileDialog(id);
+      case "export-data": return attempt(exportMyData);
+      case "leave-family":
+        if (!confirm("Forlad familien og slet dine oplysninger? Det kan ikke fortrydes. Du skal have et nyt link for at komme tilbage.")) return;
+        await attempt(async () => { await q(sb.rpc("leave_family", { p_family_id: S.fid })); ls.set("voeu_fid", ""); S.fid = null; location.hash = "#/"; toast("Du har forladt familien"); await route(); });
+        return;
       case "feedback": return openFeedback();
       case "del-share":
         if (!confirm("Slet linket? Nye gæster kan ikke bruge det. Dem, der allerede er med, beholder deres adgang.")) return;
