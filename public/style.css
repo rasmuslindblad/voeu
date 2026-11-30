@@ -220,3 +220,8 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .doc ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .doc a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .doc .iconbtn { text-decoration: none; }
+
+/* Sprogvælger */
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.langrow { display:flex; justify-content:center; margin:18px 0 0; }
+.langsel select { font:inherit; padding:8px 12px; border-radius:10px; border:1px solid var(--line, #d9d4c7); background:var(--card, #fffdf8); color:inherit; }

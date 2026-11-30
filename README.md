@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (139 kontroller, inkl. CSP).
+# Hele appen i en rigtig browser mod lokal Postgres (150 kontroller, inkl. CSP og sprog).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -70,9 +70,15 @@ node test/meta.test.mjs
 
 # Beskeder om nye forslag (16 kontroller)
 node test/notify.test.mjs
+
+# Alle tekster findes på engelsk og svensk, med samme pladsholdere
+node test/i18n.test.mjs
 ```
 
 `test/` og `supabase/test/` er kun til lokal test. Filerne i `supabase/test/` må ikke køres i Supabase.
+
+## Sprog
+Appen findes på dansk (kildesprog), engelsk og svensk. Sproget vælges ud fra browseren og kan skiftes på velkomstsiden og under Indstillinger → Mig. Teksterne ligger i `public/i18n.js`; dansk tekst i `app.js` er nøglen. Nye tekster skrives som `T("dansk tekst")` og tilføjes i begge sprog (`node test/i18n.test.mjs` fejler ellers). Privatlivspolitik og vilkår findes også som `-en`/`-sv`-sider; de er vejledende oversættelser, og den danske version gælder. Support-/adminsiden er kun på dansk.
 
 ## Kendte begrænsninger og næste skridt
 - **Ejerens tabte telefon:** Ejeren bør gemme et *Gendannelseslink* (Indstillinger). Ellers kræves support.

@@ -11,7 +11,7 @@ const sql = (q) => execFileSync("su", ["postgres", "-c", `psql -d ${DB} -tA -c "
 
 const browser = await chromium.launch();
 async function device(name) {
-  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ locale: "da-DK", viewport: { width: 430, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { fails++; console.log(`FAIL  JS-fejl på ${name}: ${e.message}`); });
   page.on("dialog", (d) => d.accept(d.defaultValue()));
@@ -499,6 +499,53 @@ await A.page.waitForSelector("[data-act=delete-family]");
 await A.page.click("[data-act=delete-family]");
 await A.page.waitForSelector("form[data-form=create-family]");
 check("ejeren kan slette familien og alle data", sql("select (select count(*) from public.wishes) + (select count(*) from public.people) + (select count(*) from public.families)") === "0");
+
+/* ---------------- Sprog ---------------- */
+{
+  const mk = async (locale) => {
+    const ctx = await browser.newContext({ locale, viewport: { width: 430, height: 900 } });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => { fails++; console.log(`FAIL  JS-fejl (${locale}): ${e.message}`); });
+    return { ctx, page };
+  };
+  const en = await mk("en-GB");
+  await en.page.goto(BASE);
+  await en.page.waitForSelector("form[data-form=create-family]");
+  check("engelsk browser giver engelsk velkomst", await has(en.page, "Welcome") && await has(en.page, "Create family"));
+  check("html lang = en", (await en.page.evaluate(() => document.documentElement.lang)) === "en");
+  check("vilkår-link peger på engelsk side", (await en.page.locator("a[href='vilkaar-en.html']").count()) === 1);
+  await en.page.fill("[name=family]", "The Smiths");
+  await en.page.fill("[name=me]", "James");
+  await en.page.click("form[data-form=create-family] button[type=submit]");
+  await en.page.waitForSelector(".tabs");
+  check("engelsk: nedtælling hedder Christmas", (await txt(en.page, ".cd-cap")).includes("Christmas"));
+  await en.page.click("[data-act=settings]");
+  await en.page.waitForSelector("select[data-change=lang]");
+  check("engelsk: indstillinger er oversat", await has(en.page, "Add person"));
+  await en.page.selectOption("select[data-change=lang]", "sv");
+  await en.page.waitForSelector("text=Inställningar");
+  check("skift til svensk virker uden genindlæsning", await has(en.page, "Lägg till person"));
+  check("html lang = sv", (await en.page.evaluate(() => document.documentElement.lang)) === "sv");
+  await en.page.reload();
+  await en.page.waitForSelector("text=Inställningar");
+  check("sprogvalget huskes efter genindlæsning", (await en.page.evaluate(() => localStorage.getItem("voeu_lang"))) === "sv");
+  await en.page.selectOption("select[data-change=lang]", "da");
+  await en.page.waitForSelector("text=Tilføj person");
+  check("tilbage til dansk virker", await has(en.page, "Tilføj person"));
+  await en.ctx.close();
+
+  const sv = await mk("sv-SE");
+  await sv.page.goto(BASE);
+  await sv.page.waitForSelector("form[data-form=create-family]");
+  check("svensk browser giver svensk velkomst", await has(sv.page, "Välkommen") && await has(sv.page, "Skapa familj"));
+  await sv.ctx.close();
+
+  const xx = await mk("fr-FR");
+  await xx.page.goto(BASE);
+  await xx.page.waitForSelector("form[data-form=create-family]");
+  check("ukendt browsersprog falder tilbage til dansk", await has(xx.page, "Opret familie"));
+  await xx.ctx.close();
+}
 
 await browser.close();
 console.log(`\n${passes} bestået, ${fails} fejlet`);

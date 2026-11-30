@@ -17,9 +17,45 @@
     get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
     set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
   };
-  const kr = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " kr.";
-  const genitive = (name) => (/[sxz]$/i.test(name) ? name + "'" : name + "s");
-  const KIND = { adult: "Voksen", child: "Barn", guest: "Gæst" };
+
+  /* ---------- Sprog ---------- */
+  // Danish er kildesproget: teksterne i koden er nøglerne. Engelsk og svensk ligger i i18n.js.
+  const LANGS = { da: "Dansk", en: "English", sv: "Svenska" };
+  const LOCALES = { da: "da-DK", en: "en-GB", sv: "sv-SE" };
+  const detectLang = () => {
+    const saved = ls.get("voeu_lang");
+    if (LANGS[saved]) return saved;
+    const n = String((navigator.languages && navigator.languages[0]) || navigator.language || "da").slice(0, 2).toLowerCase();
+    return LANGS[n] ? n : "da";
+  };
+  let LANG = detectLang();
+  document.documentElement.lang = LANG;
+  const DICT = window.I18N || {};
+  // T-kald med {pladsholder}, { pladsholder: værdi }). Kalderen escaper værdier, der indsættes i HTML.
+  const T = (key, params) => {
+    let out = (LANG !== "da" && DICT[LANG] && DICT[LANG][key]) || key;
+    if (params) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in params ? params[k] : m));
+    return out;
+  };
+  const num = (n) => Number(n).toLocaleString(LOCALES[LANG]);
+  // Priser gemmes som hele kroner. Danmark: "1.999 kr."; ellers med valutakode, så det ikke forveksles med svenske kroner.
+  const kr = (n) => (LANG === "da" ? `${num(n)} kr.` : LANG === "en" ? `DKK ${num(n)}` : `${num(n)} DKK`);
+  const genitive = (name) => {
+    if (LANG === "en") return /s$/i.test(name) ? name + "'" : name + "'s";
+    return /[sxz]$/i.test(name) ? (LANG === "da" ? name + "'" : name) : name + "s";
+  };
+  const KIND_DA = { adult: "Voksen", child: "Barn", guest: "Gæst" };   // bruges kun på support-siden
+  const kindLabel = (k) => T(KIND_DA[k] || k);
+  const legalHref = (doc) => doc + (LANG === "da" ? "" : "-" + LANG) + ".html";
+  const legalLink = (doc, label) => `<a href="${legalHref(doc)}" target="_blank" rel="noopener">${label}</a>`;
+  const termsPrivacy = () => ({ terms: legalLink("vilkaar", T("vilkårene")), privacy: legalLink("privatliv", T("privatlivspolitikken")) });
+  // Sprogvælger (vises ved velkomst, gæste-tilmelding og i indstillinger)
+  const langSelect = () => `<label class="langsel"><span class="sr">${esc(T("Sprog"))}</span><select aria-label="Sprog / Language / Språk" data-change="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  const eventName = (e) => {
+    if (e.kind === "christmas" && e.name === "Jul") return T("Jul");
+    const p = e.kind === "birthday" && e.person_id && S.people.find((x) => x.id === e.person_id);
+    return p ? T("Fødselsdag – {name}", { name: p.name }) : e.name;
+  };
   // Indstillings-ikon (tandhjul), tegnet som SVG så det ser ens ud på alle enheder
   // Ikon til "Del" (tre punkter forbundet med streger)
   const SHARE = '<svg class="shareicon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
@@ -36,11 +72,11 @@
 
   function nice(error) {
     const m = (error && error.message) || String(error);
-    if (/row-level security|permission denied/i.test(m)) return "Det har du ikke ret til.";
-    if (/duplicate key/i.test(m)) return "Det findes allerede.";
-    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Ingen forbindelse. Prøv igen.";
-    if (/schema cache|Could not find the function|relation .* does not exist|PGRST20\d/i.test(m)) return "Databasen er ikke sat helt op endnu. Kør SQL-filerne i supabase-mappen (se README), og prøv igen.";
-    return m;
+    if (/row-level security|permission denied/i.test(m)) return T("Det har du ikke ret til.");
+    if (/duplicate key/i.test(m)) return T("Det findes allerede.");
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return T("Ingen forbindelse. Prøv igen.");
+    if (/schema cache|Could not find the function|relation .* does not exist|PGRST20\d/i.test(m)) return T("Databasen er ikke sat helt op endnu. Kør SQL-filerne i supabase-mappen (se README), og prøv igen.");
+    return T(m);   // databasens egne beskeder er på dansk og oversættes her
   }
   // Kør en Supabase-forespørgsel; kast fejl, returnér data
   async function q(p) {
@@ -66,7 +102,7 @@
   let tickTimer = null;
 
   const personById = (id) => S.people.find((p) => p.id === id);
-  const personName = (id) => (personById(id) || {}).name || "ukendt";
+  const personName = (id) => (personById(id) || {}).name || T("ukendt");
   const isAdult = () => S.me && S.me.kind === "adult";
 
   /* ---------- Opstart og routing ---------- */
@@ -166,9 +202,9 @@
 
   /* ---------- Visninger ---------- */
   const root = () => $("#root");
-  const renderLoading = () => { root().innerHTML = '<div class="center"><div class="spinner" aria-label="Indlæser"></div></div>'; };
+  const renderLoading = () => { root().innerHTML = `<div class="center"><div class="spinner" aria-label="${esc(T("Indlæser"))}"></div></div>`; };
   function renderFatal(msg) {
-    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="lead">Noget gik galt.</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">Prøv igen</button></div></div>`;
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="lead">${T("Noget gik galt.")}</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">${T("Prøv igen")}</button></div></div>`;
   }
 
   /* --- Velkomst: opret familie eller brug link --- */
@@ -176,34 +212,35 @@
     root().innerHTML = `
       <div class="center"><div class="card panel">
         <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
-        <h1>Velkommen</h1>
-        <p class="lead">Ønskelister for hele familien. Ingen login, ingen reklamer.</p>
+        <h1>${T("Velkommen")}</h1>
+        <p class="lead">${T("Ønskelister for hele familien. Ingen login, ingen reklamer.")}</p>
         <form data-form="create-family">
-          <label>Familiens navn<input name="family" type="text" maxlength="80" required placeholder="Fx Familien Hansen"></label>
-          <label>Dit navn<input name="me" type="text" maxlength="60" required placeholder="Fx Maria"></label>
+          <label>${T("Familiens navn")}<input name="family" type="text" maxlength="80" required placeholder="${esc(T("Fx Familien Hansen"))}"></label>
+          <label>${T("Dit navn")}<input name="me" type="text" maxlength="60" required placeholder="${esc(T("Fx Maria"))}"></label>
           <p class="err" data-err></p>
-          <button class="btn primary wide" type="submit">Opret familie</button>
-          <p class="legal">Ved at oprette en familie accepterer du <a href="vilkaar.html" target="_blank" rel="noopener">vilkårene</a>. Læs <a href="privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
+          <button class="btn primary wide" type="submit">${T("Opret familie")}</button>
+          <p class="legal">${T("Ved at oprette en familie accepterer du {terms}. Læs {privacy}.", termsPrivacy())}</p>
         </form>
-        <div class="split">eller</div>
+        <div class="split">${T("eller")}</div>
         <form data-form="paste-link">
-          <label>Har du fået et link?<input name="link" type="text" placeholder="Indsæt linket her" autocomplete="off"></label>
+          <label>${T("Har du fået et link?")}<input name="link" type="text" placeholder="${esc(T("Indsæt linket her"))}" autocomplete="off"></label>
           <p class="err" data-err></p>
-          <button class="btn wide" type="submit">Brug linket</button>
+          <button class="btn wide" type="submit">${T("Brug linket")}</button>
         </form>
+        <div class="langrow">${langSelect()}</div>
       </div></div>`;
   }
 
   async function doJoin(token) {
-    root().innerHTML = '<div class="center"><div class="card panel"><div class="spinner"></div><p class="lead">Åbner dit link …</p></div></div>';
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="spinner"></div><p class="lead">${T("Åbner dit link …")}</p></div></div>`;
     try {
       const r = await q(sb.rpc("claim_invite", { p_token: token }));
       ls.set("voeu_fid", r.family_id);
       history.replaceState(null, "", location.pathname + location.search + "#/");
-      toast("Velkommen!");
+      toast(T("Velkommen!"));
       await route();
     } catch (e) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der inviterede dig, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der inviterede dig, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button><div class="langrow">${langSelect()}</div></div></div>`;
     }
   }
 
@@ -213,7 +250,7 @@
     let info;
     try { info = await q(sb.rpc("guest_link_info", { p_token: token })); }
     catch (e) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der delte det, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der delte det, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button><div class="langrow">${langSelect()}</div></div></div>`;
       return;
     }
     if (info.already_member) {
@@ -224,17 +261,17 @@
     }
     root().innerHTML = `<div class="center"><div class="card panel">
       <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
-      <h1>Hej!</h1>
+      <h1>${T("Hej!")}</h1>
       <p class="lead">${info.scope_name
-        ? `Du er inviteret til <b>${esc(genitive(info.scope_name))} ønskeliste</b> i familien <b>${esc(info.family_name)}</b>. Her kan du se listen og reservere gaver.`
-        : `Du er inviteret til <b>${esc(info.family_name)}</b>. Her kan du se ønskelisterne og reservere gaver.`}</p>
+        ? T("Du er inviteret til {list} i familien {family}. Her kan du se listen og reservere gaver.", { list: `<b>${esc(T("{name} ønskeliste", { name: genitive(info.scope_name) }))}</b>`, family: `<b>${esc(info.family_name)}</b>` })
+        : T("Du er inviteret til {family}. Her kan du se ønskelisterne og reservere gaver.", { family: `<b>${esc(info.family_name)}</b>` })}</p>
       <form data-form="guest-join" data-token="${esc(token)}">
-        <label>Hvad hedder du?<input name="name" type="text" maxlength="60" required autocomplete="given-name" placeholder="Fx Mormor"></label>
-        <p class="hint">Dit navn vises, når du reserverer en gave, så de andre kan se, hvem der køber den.</p>
+        <label>${T("Hvad hedder du?")}<input name="name" type="text" maxlength="60" required autocomplete="given-name" placeholder="${esc(T("Fx Mormor"))}"></label>
+        <p class="hint">${T("Dit navn vises, når du reserverer en gave, så de andre kan se, hvem der køber den.")}</p>
         <p class="err" data-err></p>
-        <button class="btn primary wide" type="submit">Åbn ønskelisterne</button>
-        <p class="legal">Du accepterer <a href="vilkaar.html" target="_blank" rel="noopener">vilkårene</a>. Læs <a href="privatliv.html" target="_blank" rel="noopener">privatlivspolitikken</a>.</p>
-      </form></div></div>`;
+        <button class="btn primary wide" type="submit">${T("Åbn ønskelisterne")}</button>
+        <p class="legal">${T("Du accepterer {terms}. Læs {privacy}.", termsPrivacy())}</p>
+      </form><div class="langrow">${langSelect()}</div></div></div>`;
   }
 
   async function loadGuestLink() {
@@ -257,7 +294,7 @@
       return `<button class="tab" role="tab" aria-selected="${p.id === S.tab}" data-act="tab" data-id="${p.id}">${esc(p.name)}<span class="count">${open || ""}</span></button>`;
     }).join("");
     const switcher = S.memberships.length > 1
-      ? `<select class="famsel" aria-label="Skift familie" data-change="family">${S.memberships.map((m) => `<option value="${m.family_id}" ${m.family_id === S.fid ? "selected" : ""}>${esc(m.family_name)}</option>`).join("")}</select>`
+      ? `<select class="famsel" aria-label="${esc(T("Skift familie"))}" data-change="family">${S.memberships.map((m) => `<option value="${m.family_id}" ${m.family_id === S.fid ? "selected" : ""}>${esc(m.family_name)}</option>`).join("")}</select>`
       : esc(S.family.name);
     const mine = cur && cur.id === S.me.person_id;
     const wishes = cur ? sortedWishes(cur.id) : [];
@@ -266,25 +303,25 @@
         <div class="topbar">
           <span class="brand">Voeu<i>✦</i></span>
           <div class="topacts">
-            ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="Del ønskelisterne">${SHARE}<span>Del</span></button>` : ""}
-            <button class="me" data-act="settings" aria-label="Indstillinger for ${esc(S.me.person_name)}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
+            ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="${esc(T("Del ønskelisterne"))}">${SHARE}<span>${T("Del")}</span></button>` : ""}
+            <button class="me" data-act="settings" aria-label="${esc(T("Indstillinger for {name}", { name: S.me.person_name }))}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
           </div>
         </div>
         <h1 class="famtitle">${switcher}</h1>
         <div id="countdown" class="countdown"></div>
-        <nav class="tabs" role="tablist" aria-label="Personer">${tabs}</nav>
+        <nav class="tabs" role="tablist" aria-label="${esc(T("Personer"))}">${tabs}</nav>
       </header>
       <section class="card sheet">
         <div class="sheet-head">
-          <h2>${cur ? esc(genitive(cur.name)) + " ønsker" : "Ønsker"}</h2>
-          ${isAdult() && cur ? '<button class="btn primary" data-act="new-wish">+ Nyt ønske</button>' : ""}
+          <h2>${cur ? esc(T("{name} ønsker", { name: genitive(cur.name) })) : T("Ønsker")}</h2>
+          ${isAdult() && cur ? `<button class="btn primary" data-act="new-wish">${T("+ Nyt ønske")}</button>` : ""}
         </div>
-        ${mine ? '<p class="note">🤫 Her skjules, hvad der er reserveret eller købt, så det kan blive en overraskelse.</p>' : ""}
+        ${mine ? `<p class="note">${T("🤫 Her skjules, hvad der er reserveret eller købt, så det kan blive en overraskelse.")}</p>` : ""}
         <ul class="wishes">${wishes.map(wishRow).join("")}</ul>
-        ${wishes.length ? "" : `<p class="empty">${cur ? "Her er endnu ingen ønsker." : "Her er ingen personer endnu."}</p>`}
+        ${wishes.length ? "" : `<p class="empty">${cur ? T("Her er endnu ingen ønsker.") : T("Her er ingen personer endnu.")}</p>`}
       </section>
-      <div class="foot"><button class="link" data-act="feedback">💡 Forslag til forbedringer</button>
-        <p class="legal"><a href="privatliv.html" target="_blank" rel="noopener">Privatliv</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a> · <button class="link" data-act="logout">Log ud</button></p></div>`;
+      <div class="foot"><button class="link" data-act="feedback">${T("💡 Forslag til forbedringer")}</button>
+        <p class="legal">${legalLink("privatliv", T("Privatliv"))} · ${legalLink("vilkaar", T("Vilkår"))} · <button class="link" data-act="logout">${T("Log ud")}</button></p></div>`;
     if (keepScroll) window.scrollTo(0, y);
     startTick();
   }
@@ -307,10 +344,10 @@
       : '<div class="thumb ph">🎁</div>';
     const meta = [w.price ? `<span class="price">${kr(w.price)}</span>` : "", w.note ? esc(w.note) : ""].filter(Boolean).join(" · ");
     const inner = `${img}<div class="wtext">
-        ${w.is_favorite ? '<div class="toptag">★ Favorit</div>' : ""}
+        ${w.is_favorite ? `<div class="toptag">${T("★ Favorit")}</div>` : ""}
         <div class="wtitle">${esc(w.title)}${w.url ? '<span class="go">↗</span>' : ""}</div>
         ${meta ? `<div class="wmeta">${meta}</div>` : ""}
-        ${others.length ? `<span class="shared">Fælles med ${others.map(esc).join(" &amp; ")}</span>` : ""}
+        ${others.length ? `<span class="shared">${T("Fælles med {names}", { names: others.map(esc).join(" &amp; ") })}</span>` : ""}
       </div>`;
     const main = w.url
       ? `<a class="main" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
@@ -318,21 +355,21 @@
 
     let side = "";
     if (iAmSubject) {
-      side = '<div class="status-line" title="Status er skjult for dig, så gaven kan blive en overraskelse">🤫</div>';
+      side = `<div class="status-line" title="${esc(T("Status er skjult for dig, så gaven kan blive en overraskelse"))}">🤫</div>`;
     } else if (!c) {
-      side = `<button class="pill" data-act="claim" data-id="${w.id}">Jeg køber den</button>`;
+      side = `<button class="pill" data-act="claim" data-id="${w.id}">${T("Jeg køber den")}</button>`;
     } else {
       const who = personName(c.by_person_id);
       const canChange = c.by_person_id === S.me.person_id || isAdult();
-      const label = bought ? "Købt" : "Reserveret";
-      side = `<div class="status-line">${label} af ${esc(who)}${canChange ? `<button class="linkbtn" data-act="unclaim" data-id="${w.id}">fortryd</button>` : ""}</div>`;
-      if (!bought && canChange) side = `<button class="pill buy" data-act="bought" data-id="${w.id}">Markér købt</button>` + side;
+      const label = bought ? T("Købt af {name}", { name: esc(who) }) : T("Reserveret af {name}", { name: esc(who) });
+      side = `<div class="status-line">${label}${canChange ? `<button class="linkbtn" data-act="unclaim" data-id="${w.id}">${T("fortryd")}</button>` : ""}</div>`;
+      if (!bought && canChange) side = `<button class="pill buy" data-act="bought" data-id="${w.id}">${T("Markér købt")}</button>` + side;
     }
     const tools = isAdult()
-      ? `<div class="adm"><button class="tool star ${w.is_favorite ? "on" : ""}" data-act="fav" data-id="${w.id}" title="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}" aria-label="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}: ${esc(w.title)}">${w.is_favorite ? "★" : "☆"}</button><button class="tool" data-act="edit-wish" data-id="${w.id}" title="Redigér" aria-label="Redigér ${esc(w.title)}">✎</button></div>`
+      ? `<div class="adm"><button class="tool star ${w.is_favorite ? "on" : ""}" data-act="fav" data-id="${w.id}" title="${esc(w.is_favorite ? T("Fjern som favorit") : T("Markér som favorit"))}" aria-label="${esc(w.is_favorite ? T("Fjern som favorit") : T("Markér som favorit"))}: ${esc(w.title)}">${w.is_favorite ? "★" : "☆"}</button><button class="tool" data-act="edit-wish" data-id="${w.id}" title="${esc(T("Redigér"))}" aria-label="${esc(T("Redigér {name}", { name: w.title }))}">✎</button></div>`
       : "";
     const sq = encodeURIComponent(w.title);
-    const cmp = bought ? "" : `<div class="cmp">Sammenlign pris: <a href="https://www.pricerunner.dk/results?q=${sq}" target="_blank" rel="noopener noreferrer">Pricerunner</a> · <a href="https://www.google.com/search?tbm=shop&amp;hl=da&amp;gl=dk&amp;q=${sq}" target="_blank" rel="noopener noreferrer">Google</a></div>`;
+    const cmp = bought ? "" : `<div class="cmp">${T("Sammenlign pris: {links}", { links: `<a href="https://www.pricerunner.dk/results?q=${sq}" target="_blank" rel="noopener noreferrer">Pricerunner</a> · <a href="https://www.google.com/search?tbm=shop&amp;hl=${LANG}&amp;gl=dk&amp;q=${sq}" target="_blank" rel="noopener noreferrer">Google</a>` })}</div>`;
     return `<li class="wish${bought ? " done" : ""}${w.is_favorite ? " fav" : ""}">${main}<div class="side">${side}${tools}</div>${cmp}</li>`;
   }
 
@@ -377,26 +414,26 @@
     const canPick = p && isAdult() && canEditPerson(p) && list.length > 1;
     const dflt = defaultEvent(list);
     const sel = canPick
-      ? `<select aria-label="Vælg nedtælling for listen" data-change="event"><option value="" ${p.countdown_event_id ? "" : "selected"}>Standard (${esc(dflt.e.name)})</option>${list.map((x) => `<option value="${x.e.id}" ${x.e.id === p.countdown_event_id ? "selected" : ""}>${esc(x.e.name)}</option>`).join("")}</select>`
-      : esc(ch.e.name);
+      ? `<select aria-label="${esc(T("Vælg nedtælling for listen"))}" data-change="event"><option value="" ${p.countdown_event_id ? "" : "selected"}>${esc(T("Standard ({name})", { name: eventName(dflt.e) }))}</option>${list.map((x) => `<option value="${x.e.id}" ${x.e.id === p.countdown_event_id ? "selected" : ""}>${esc(eventName(x.e))}</option>`).join("")}</select>`
+      : esc(eventName(ch.e));
     const now = new Date();
     let ms = ch.at - now;
-    if (ms <= 0) { box.innerHTML = `<div class="cd-today">${esc(ch.e.name)} er i dag 🎉</div>`; return; }
+    if (ms <= 0) { box.innerHTML = `<div class="cd-today">${esc(T("{name} er i dag 🎉", { name: eventName(ch.e) }))}</div>`; return; }
     const d = Math.floor(ms / 864e5); ms -= d * 864e5;
     const h = Math.floor(ms / 36e5); ms -= h * 36e5;
     const mi = Math.floor(ms / 6e4); ms -= mi * 6e4;
     const s = Math.floor(ms / 1e3);
     const u = (n, l) => `<div class="cd"><span class="n">${n}</span><span class="l">${l}</span></div>`;
     // Undgå at nulstille <select> mens den er åben
-    const sig = `${S.tab}|${ch.e.id}|${list.length}|${canPick}`;
+    const sig = `${S.tab}|${ch.e.id}|${list.length}|${canPick}|${LANG}`;
     if (box.dataset.sig !== sig) {
       box.dataset.sig = sig;
-      box.innerHTML = `${u("", "dage")}${u("", "timer")}${u("", "min")}${u("", "sek")}<div class="cd-cap">til ${sel}</div>`;
+      box.innerHTML = `${u("", T("dage"))}${u("", T("timer"))}${u("", T("min"))}${u("", T("sek"))}<div class="cd-cap">${T("til")} ${sel}</div>`;
     }
     const ns = box.querySelectorAll(".n");
     [d, h, mi, s].forEach((v, i) => { ns[i].textContent = v; });
-    box.querySelectorAll(".l")[0].textContent = d === 1 ? "dag" : "dage";
-    box.querySelectorAll(".l")[1].textContent = h === 1 ? "time" : "timer";
+    box.querySelectorAll(".l")[0].textContent = d === 1 ? T("dag") : T("dage");
+    box.querySelectorAll(".l")[1].textContent = h === 1 ? T("time") : T("timer");
   }
 
   /* ---------- Ønske-dialog (voksne) ---------- */
@@ -404,25 +441,25 @@
     const subj = w ? (S.subjects.get(w.id) || []) : [S.tab];
     const people = listPeople();
     $("#dlg").innerHTML = `<form class="card dlg" data-form="wish" data-id="${w ? w.id : ""}">
-        <h3>${w ? "Redigér ønske" : "Nyt ønske"}</h3>
-        <label>Link til købsside<input name="url" type="url" inputmode="url" placeholder="https://…" value="${esc(w ? w.url || "" : "")}"></label>
+        <h3>${w ? T("Redigér ønske") : T("Nyt ønske")}</h3>
+        <label>${T("Link til købsside")}<input name="url" type="url" inputmode="url" placeholder="https://…" value="${esc(w ? w.url || "" : "")}"></label>
         <p class="hint" data-meta></p>
-        <label>Hvad ønskes?<input name="title" type="text" maxlength="200" required value="${esc(w ? w.title : "")}"></label>
+        <label>${T("Hvad ønskes?")}<input name="title" type="text" maxlength="200" required value="${esc(w ? w.title : "")}"></label>
         <div class="row2">
-          <label>Pris i kr. (valgfri)<input name="price" type="number" min="0" step="any" inputmode="numeric" placeholder="299" value="${w && w.price ? w.price : ""}"></label>
-          <label>Billede-link (valgfri)<input name="image" type="url" placeholder="https://…" value="${esc(w ? w.image || "" : "")}"></label>
+          <label>${T("Pris i kr. (valgfri)")}<input name="price" type="number" min="0" step="any" inputmode="numeric" placeholder="299" value="${w && w.price ? w.price : ""}"></label>
+          <label>${T("Billede-link (valgfri)")}<input name="image" type="url" placeholder="https://…" value="${esc(w ? w.image || "" : "")}"></label>
         </div>
-        <label>Note (størrelse, farve …)<input name="note" type="text" maxlength="300" value="${esc(w ? w.note || "" : "")}"></label>
-        <label class="chk"><input name="fav" type="checkbox" ${w && w.is_favorite ? "checked" : ""}> ★ Favorit (vises øverst på listen)</label>
-        <fieldset><legend>Hvem ønsker det? (flere = fælles ønske)</legend>
+        <label>${T("Note (størrelse, farve …)")}<input name="note" type="text" maxlength="300" value="${esc(w ? w.note || "" : "")}"></label>
+        <label class="chk"><input name="fav" type="checkbox" ${w && w.is_favorite ? "checked" : ""}> ${T("★ Favorit (vises øverst på listen)")}</label>
+        <fieldset><legend>${T("Hvem ønsker det? (flere = fælles ønske)")}</legend>
           <div class="checks">${people.map((p) => `<label><input type="checkbox" name="who" value="${p.id}" ${subj.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>
         </fieldset>
         <p class="err" data-err></p>
         <div class="dlg-actions">
-          ${w ? '<button type="button" class="btn danger" data-act="del-wish">Slet</button>' : ""}
+          ${w ? `<button type="button" class="btn danger" data-act="del-wish">${T("Slet")}</button>` : ""}
           <span class="grow"></span>
-          <button type="button" class="btn" data-act="close">Annullér</button>
-          <button type="submit" class="btn primary">Gem</button>
+          <button type="button" class="btn" data-act="close">${T("Annullér")}</button>
+          <button type="submit" class="btn primary">${T("Gem")}</button>
         </div></form>`;
     $("#dlg").showModal();
     const url = $("#dlg [name=url]");
@@ -432,19 +469,19 @@
       if (!/^https?:\/\//i.test(u) || u === last) return;
       last = u;
       const hint = $("#dlg [data-meta]");
-      hint.textContent = "Henter titel og billede …";
+      hint.textContent = T("Henter titel og billede …");
       try {
         const { data: { session } } = await sb.auth.getSession();
         const res = await fetch(`${CFG.metaEndpoint}?url=${encodeURIComponent(u)}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
         const m = await res.json();
-        if (!res.ok) throw new Error(m.error || "Fejl");
+        if (!res.ok) throw new Error(m.error || T("Fejl"));
         const f = $("#dlg form");
         if (m.title && !f.title.value) f.title.value = m.title;
         if (m.image && !f.image.value) f.image.value = m.image;
         if (m.price && !f.price.value) f.price.value = m.price;
         if (m.note && !f.note.value) f.note.value = m.note;
-        hint.textContent = m.title ? "Fandt oplysninger – ret til, hvis noget er forkert." : "Kunne ikke læse siden. Skriv titlen selv.";
-      } catch { hint.textContent = "Kunne ikke læse siden. Skriv titlen selv."; }
+        hint.textContent = m.title ? T("Fandt oplysninger – ret til, hvis noget er forkert.") : T("Kunne ikke læse siden. Skriv titlen selv.");
+      } catch { hint.textContent = T("Kunne ikke læse siden. Skriv titlen selv."); }
     };
     url.addEventListener("change", grab);
     url.addEventListener("paste", () => setTimeout(grab, 50));
@@ -455,7 +492,7 @@
     const id = form.dataset.id;
     const who = [...form.querySelectorAll("[name=who]:checked")].map((c) => c.value);
     const err = form.querySelector("[data-err]");
-    if (!who.length) { err.textContent = "Vælg mindst én person."; return; }
+    if (!who.length) { err.textContent = T("Vælg mindst én person."); return; }
     const priceRaw = form.price.value.trim();
     const price = priceRaw === "" ? null : Math.round(parseFloat(priceRaw.replace(",", ".")));
     const row = {
@@ -489,51 +526,54 @@
   const setClaim = (fn) => attempt(async () => { await fn(); await refresh(); });
 
   /* ---------- Del (kun voksne) ---------- */
+  const guestScope = (p) => (p.sees_all
+    ? T("ser alle lister")
+    : T("ser kun {names}", { names: S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || T("ingen lister") }));
   function renderShare() {
     const owner = S.me.is_owner;
     if (!S.guestToken) {
-      root().innerHTML = '<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="err" role="alert">Kunne ikke hente delelinkene. Prøv igen.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>';
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="err" role="alert">${T("Kunne ikke hente delelinkene. Prøv igen.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
       return;
     }
     const guests = S.people.filter((p) => p.kind === "guest").map((p) => {
-      const scope = p.sees_all ? "ser alle lister" : "ser kun " + (S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || "ingen lister");
-      return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">Gæst · ${esc(scope)}</div></div><div class="acts">
-        ${owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">Fjern</button>` : ""}</div></div>`;
+      const scope = guestScope(p);
+      return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${esc(T("Gæst"))} · ${esc(scope)}</div></div><div class="acts">
+        ${owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">${T("Fjern")}</button>` : ""}</div></div>`;
     }).join("");
     root().innerHTML = `
       <div class="page">
-        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Del</h1></div>
-        <p class="lead" style="color:var(--ink-soft)">Del ønskelisterne med familie og venner. Gæster kan se og reservere, men ikke redigere.</p>
-        <section class="card section"><h2>Del med gæster</h2>
-          <h3 style="font-size:1.2rem">Hele familien</h3>
-          <p>Gæsten kan se alle lister og reservere gaver. De kan ikke redigere noget.</p>
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Del")}</h1></div>
+        <p class="lead" style="color:var(--ink-soft)">${T("Del ønskelisterne med familie og venner. Gæster kan se og reservere, men ikke redigere.")}</p>
+        <section class="card section"><h2>${T("Del med gæster")}</h2>
+          <h3 style="font-size:1.2rem">${T("Hele familien")}</h3>
+          <p>${T("Gæsten kan se alle lister og reservere gaver. De kan ikke redigere noget.")}</p>
           <div class="mono">${esc(guestUrl())}</div>
           <div class="dlg-actions">
-            <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">Kopiér link</button>
-            ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(guestUrl())}">Del …</button>` : ""}
+            <button class="btn primary" data-act="copy" data-text="${esc(guestUrl())}">${T("Kopiér link")}</button>
+            ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(guestUrl())}">${T("Del …")}</button>` : ""}
             <span class="grow"></span>
-            ${owner ? '<button class="btn small" data-act="rotate-guest">Lav nyt link</button>' : ""}
+            ${owner ? `<button class="btn small" data-act="rotate-guest">${T("Lav nyt link")}</button>` : ""}
           </div>
-          <h3 style="font-size:1.2rem;margin-top:8px">Kun én liste</h3>
-          <p>Giv en gæst adgang til kun én persons ønskeliste. Gæsten ser ikke de andre lister.</p>
-          <div class="rows">${S.shareLinks.map((l) => `<div class="prow"><div class="who"><b>${esc(genitive(personName(l.scope_person_id)))} liste</b></div><div class="acts">
-              <button class="btn small" data-act="copy" data-text="${esc(shareUrl(l.token))}">Kopiér link</button>
-              ${navigator.share ? `<button class="btn small" data-act="share" data-text="${esc(shareUrl(l.token))}">Del …</button>` : ""}
-              <button class="btn small danger" data-act="del-share" data-id="${l.id}">Slet</button></div></div>`).join("") || '<p class="hint">Ingen links til enkelte lister endnu.</p>'}</div>
+          <h3 style="font-size:1.2rem;margin-top:8px">${T("Kun én liste")}</h3>
+          <p>${T("Giv en gæst adgang til kun én persons ønskeliste. Gæsten ser ikke de andre lister.")}</p>
+          <div class="rows">${S.shareLinks.map((l) => `<div class="prow"><div class="who"><b>${esc(T("{name} liste", { name: genitive(personName(l.scope_person_id)) }))}</b></div><div class="acts">
+              <button class="btn small" data-act="copy" data-text="${esc(shareUrl(l.token))}">${T("Kopiér link")}</button>
+              ${navigator.share ? `<button class="btn small" data-act="share" data-text="${esc(shareUrl(l.token))}">${T("Del …")}</button>` : ""}
+              <button class="btn small danger" data-act="del-share" data-id="${l.id}">${T("Slet")}</button></div></div>`).join("") || `<p class="hint">${T("Ingen links til enkelte lister endnu.")}</p>`}</div>
           <form data-form="new-share">
-            <label>Lav et link til<select class="field" name="person">${listPeople().map((p) => `<option value="${p.id}">${esc(genitive(p.name))} liste</option>`).join("")}</select></label>
+            <label>${T("Lav et link til")}<select class="field" name="person">${listPeople().map((p) => `<option value="${p.id}">${esc(T("{name} liste", { name: genitive(p.name) }))}</option>`).join("")}</select></label>
             <p class="err" data-err></p>
-            <div><button class="btn primary" type="submit">Opret link</button></div>
+            <div><button class="btn primary" type="submit">${T("Opret link")}</button></div>
           </form>
-          <p class="hint">Kommer et link på afveje, kan det slettes. De, der allerede er med, beholder deres adgang og kan fjernes herunder under "Hvem har adgang".</p>
+          <p class="hint">${T("Kommer et link på afveje, kan det slettes. De, der allerede er med, beholder deres adgang og kan fjernes herunder under \"Hvem har adgang\".")}</p>
         </section>
 
-        <section class="card section"><h2>Hvem har adgang</h2>
-          <div class="rows">${guests || '<p class="hint">Ingen gæster endnu. Del et link ovenfor, så dukker de op her.</p>'}</div>
-          ${owner ? '<p class="hint">Som ejer kan du fjerne en gæst. Så mister vedkommende adgangen.</p>' : ""}
+        <section class="card section"><h2>${T("Hvem har adgang")}</h2>
+          <div class="rows">${guests || `<p class="hint">${T("Ingen gæster endnu. Del et link ovenfor, så dukker de op her.")}</p>`}</div>
+          ${owner ? `<p class="hint">${T("Som ejer kan du fjerne en gæst. Så mister vedkommende adgangen.")}</p>` : ""}
         </section>
 
-        <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
+        <div style="text-align:center"><button class="link" data-act="home">${T("Tilbage til ønskelisterne")}</button></div>
       </div>`;
   }
 
@@ -542,94 +582,95 @@
     const owner = S.me.is_owner, adult = isAdult();
     const people = S.people.filter((p) => p.kind !== "guest").map((p) => {
       const canInvite = owner && p.kind !== "child";
-      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}${p.birthday ? " · født " + fmtDate(p.birthday) : ""}${p.kind === "guest" && adult ? (p.sees_all ? " · ser alle lister" : " · ser kun " + (S.guestLists.filter((g) => g.guest_id === p.id).map((g) => personName(g.list_id)).join(", ") || "ingen lister")) : ""}`;
+      const sub = esc(`${kindLabel(p.kind)}${p.is_owner ? " · " + T("ejer") : ""}${p.kind === "child" ? "" : p.claimed_at ? " · " + T("har enhed") : " · " + T("ikke inviteret endnu")}${p.birthday ? " · " + T("født {date}", { date: fmtDate(p.birthday) }) : ""}`);
       return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${sub}</div></div><div class="acts">
-        ${canEditPerson(p) && p.id !== S.me.person_id ? `<button class="btn small" data-act="edit-person" data-id="${p.id}">Redigér</button>` : ""}
-        ${canInvite ? `<button class="btn small" data-act="invite" data-id="${p.id}">${p.claimed_at ? "Nyt link" : "Invitér"}</button>` : ""}
-        ${owner && !p.is_owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">Fjern</button>` : ""}</div></div>`;
+        ${canEditPerson(p) && p.id !== S.me.person_id ? `<button class="btn small" data-act="edit-person" data-id="${p.id}">${T("Redigér")}</button>` : ""}
+        ${canInvite ? `<button class="btn small" data-act="invite" data-id="${p.id}">${p.claimed_at ? T("Nyt link") : T("Invitér")}</button>` : ""}
+        ${owner && !p.is_owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">${T("Fjern")}</button>` : ""}</div></div>`;
     }).join("");
     const events = S.events.slice().sort((a, b) => a.event_date.localeCompare(b.event_date)).map((e) =>
-      `<div class="prow"><div class="who"><b>${esc(e.name)}</b><div class="sub">${esc(fmtDate(e.event_date))}${e.recurring ? " · gentages hvert år" : ""}</div></div>
-       <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">Fjern</button>` : ""}</div></div>`).join("");
+      `<div class="prow"><div class="who"><b>${esc(eventName(e))}</b><div class="sub">${esc(fmtDate(e.event_date))}${e.recurring ? esc(" · " + T("gentages hvert år")) : ""}</div></div>
+       <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">${T("Fjern")}</button>` : ""}</div></div>`).join("");
     root().innerHTML = `
       <div class="page">
-        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Indstillinger</h1></div>
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Indstillinger")}</h1></div>
 
-        <section class="card section"><h2>Mig</h2>
-          <p>Du er <b>${esc(S.me.person_name)}</b> i <b>${esc(S.family.name)}</b> (${KIND[S.me.kind].toLowerCase()}${owner ? ", ejer" : ""}).</p>
+        <section class="card section"><h2>${T("Mig")}</h2>
+          <p>${T("Du er {name} i {family} ({role}).", { name: `<b>${esc(S.me.person_name)}</b>`, family: `<b>${esc(S.family.name)}</b>`, role: esc(kindLabel(S.me.kind).toLowerCase() + (owner ? T(", ejer") : "")) })}</p>
           <form data-form="my-profile">
             <div class="row2">
-              <label>Dit navn<input name="name" type="text" maxlength="60" required value="${esc(S.me.person_name)}"></label>
-              ${S.me.kind !== "guest" ? `<label>Din fødselsdag<input name="birthday" type="date" value="${esc((personById(S.me.person_id) || {}).birthday ? String(personById(S.me.person_id).birthday).slice(0, 10) : "")}"></label>` : ""}
+              <label>${T("Dit navn")}<input name="name" type="text" maxlength="60" required value="${esc(S.me.person_name)}"></label>
+              ${S.me.kind !== "guest" ? `<label>${T("Din fødselsdag")}<input name="birthday" type="date" value="${esc((personById(S.me.person_id) || {}).birthday ? String(personById(S.me.person_id).birthday).slice(0, 10) : "")}"></label>` : ""}
             </div>
             <p class="err" data-err></p>
-            <div><button class="btn" type="submit">Gem</button></div>
+            <div><button class="btn" type="submit">${T("Gem")}</button></div>
           </form>
-          <p class="hint">Enheds-id (giv det kun til support, hvis du bliver bedt om det):</p>
+          <div class="langrow" style="justify-content:flex-start">${langSelect()}</div>
+          <p class="hint">${T("Enheds-id (giv det kun til support, hvis du bliver bedt om det):")}</p>
           <div class="mono">${esc(S.uid)}</div>
-          <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
-          <div><button class="btn small danger" data-act="logout">Log ud af denne enhed</button></div>
+          <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">${T("Kopiér enheds-id")}</button></div>
+          <div><button class="btn small danger" data-act="logout">${T("Log ud af denne enhed")}</button></div>
         </section>
 
 
 
-        ${S.me.kind !== "guest" ? `<section class="card section"><h2>Personer</h2>
+        ${S.me.kind !== "guest" ? `<section class="card section"><h2>${T("Personer")}</h2>
           <div class="rows">${people}</div>
           ${adult ? `<form data-form="add-person" class="rows">
-            <h3 style="font-size:1.2rem">Tilføj person</h3>
-            <label>Navn<input name="name" type="text" maxlength="60" required></label>
+            <h3 style="font-size:1.2rem">${T("Tilføj person")}</h3>
+            <label>${T("Navn")}<input name="name" type="text" maxlength="60" required></label>
             <div class="row2">
-              <label>Rolle<select class="field" name="kind"><option value="child">Barn (ingen enhed)</option>${owner ? '<option value="adult">Voksen (får eget link)</option>' : ""}</select></label>
-              <label>Fødselsdag (valgfri)<input name="birthday" type="date"></label>
+              <label>${T("Rolle")}<select class="field" name="kind"><option value="child">${T("Barn (ingen enhed)")}</option>${owner ? `<option value="adult">${T("Voksen (får eget link)")}</option>` : ""}</select></label>
+              <label>${T("Fødselsdag (valgfri)")}<input name="birthday" type="date"></label>
             </div>
             <p class="err" data-err></p>
-            <button class="btn primary" type="submit">Tilføj</button>
+            <button class="btn primary" type="submit">${T("Tilføj")}</button>
           </form>` : ""}
         </section>
 
-        <section class="card section"><h2>Anledninger</h2>
-          <div class="rows">${events || '<p class="hint">Ingen anledninger.</p>'}</div>
+        <section class="card section"><h2>${T("Anledninger")}</h2>
+          <div class="rows">${events || `<p class="hint">${T("Ingen anledninger.")}</p>`}</div>
           ${adult ? `<form data-form="add-event">
-            <h3 style="font-size:1.2rem">Tilføj anledning</h3>
-            <div class="row2"><label>Navn<input name="name" type="text" maxlength="80" required placeholder="Fx Bryllupsdag"></label>
-            <label>Dato<input name="date" type="date" required></label></div>
-            <label class="chk"><input name="rec" type="checkbox" checked> Gentages hvert år</label>
+            <h3 style="font-size:1.2rem">${T("Tilføj anledning")}</h3>
+            <div class="row2"><label>${T("Navn")}<input name="name" type="text" maxlength="80" required placeholder="${esc(T("Fx Bryllupsdag"))}"></label>
+            <label>${T("Dato")}<input name="date" type="date" required></label></div>
+            <label class="chk"><input name="rec" type="checkbox" checked> ${T("Gentages hvert år")}</label>
             <p class="err" data-err></p>
-            <button class="btn primary" type="submit">Tilføj</button>
+            <button class="btn primary" type="submit">${T("Tilføj")}</button>
           </form>` : ""}
         </section>` : ""}
 
-        ${owner ? `<section class="card section"><h2>Familie</h2>
-          <form data-form="rename-family"><label>Familiens navn<input name="name" type="text" maxlength="80" required value="${esc(S.family.name)}"></label>
-            <p class="err" data-err></p><div><button class="btn" type="submit">Gem navn</button></div></form>
-          <div><button class="btn small" data-act="invite" data-id="${S.me.person_id}">Gendannelseslink til mig selv</button>
-            <p class="hint" style="margin-top:6px">Gem linket et sikkert sted. Mister du din telefon, kan du åbne det på en ny enhed. Det virker kun én gang.</p></div>
-          <div><button class="btn small danger" data-act="delete-family">Slet familien og alle data</button></div>
+        ${owner ? `<section class="card section"><h2>${T("Familie")}</h2>
+          <form data-form="rename-family"><label>${T("Familiens navn")}<input name="name" type="text" maxlength="80" required value="${esc(S.family.name)}"></label>
+            <p class="err" data-err></p><div><button class="btn" type="submit">${T("Gem navn")}</button></div></form>
+          <div><button class="btn small" data-act="invite" data-id="${S.me.person_id}">${T("Gendannelseslink til mig selv")}</button>
+            <p class="hint" style="margin-top:6px">${T("Gem linket et sikkert sted. Mister du din telefon, kan du åbne det på en ny enhed. Det virker kun én gang.")}</p></div>
+          <div><button class="btn small danger" data-act="delete-family">${T("Slet familien og alle data")}</button></div>
         </section>` : ""}
 
-        <section class="card section"><h2>Privatliv og mine data</h2>
-          <p>Du kan altid hente en kopi af de oplysninger, Voeu har om dig${owner ? "" : ", eller forlade familien og få dem slettet"}.</p>
+        <section class="card section"><h2>${T("Privatliv og mine data")}</h2>
+          <p>${owner ? T("Du kan altid hente en kopi af de oplysninger, Voeu har om dig.") : T("Du kan altid hente en kopi af de oplysninger, Voeu har om dig, eller forlade familien og få dem slettet.")}</p>
           <div class="dlg-actions">
-            <button class="btn" data-act="export-data">Hent mine data</button>
-            ${owner ? "" : '<button class="btn danger" data-act="leave-family">Forlad familien og slet mine data</button>'}
+            <button class="btn" data-act="export-data">${T("Hent mine data")}</button>
+            ${owner ? "" : `<button class="btn danger" data-act="leave-family">${T("Forlad familien og slet mine data")}</button>`}
           </div>
-          ${owner ? '<p class="hint">Som ejer kan du slette hele familien og alle data under "Familie" ovenfor.</p>' : '<p class="hint">Når du forlader familien, fjernes dit navn, dine egne ønsker og dine forslag. Dine reservationer bliver stående som "ukendt", så andre ikke køber det samme.</p>'}
-          <p class="hint"><a href="privatliv.html" target="_blank" rel="noopener">Privatlivspolitik</a> · <a href="vilkaar.html" target="_blank" rel="noopener">Vilkår</a></p>
+          ${owner ? `<p class="hint">${T("Som ejer kan du slette hele familien og alle data under \"Familie\" ovenfor.")}</p>` : `<p class="hint">${T("Når du forlader familien, fjernes dit navn, dine egne ønsker og dine forslag. Dine reservationer bliver stående som \"ukendt\", så andre ikke køber det samme.")}</p>`}
+          <p class="hint">${legalLink("privatliv", T("Privatlivspolitik"))} · ${legalLink("vilkaar", T("Vilkår"))}</p>
         </section>
 
-        <section class="card section"><h2>Forslag til forbedringer</h2>
-          <p>Mangler du noget, eller er noget besværligt? Skriv det her, så kommer det med på listen over idéer.</p>
-          <div><button class="btn" data-act="feedback">💡 Send et forslag</button></div>
+        <section class="card section"><h2>${T("Forslag til forbedringer")}</h2>
+          <p>${T("Mangler du noget, eller er noget besværligt? Skriv det her, så kommer det med på listen over idéer.")}</p>
+          <div><button class="btn" data-act="feedback">${T("💡 Send et forslag")}</button></div>
         </section>
 
-        <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
+        <div style="text-align:center"><button class="link" data-act="home">${T("Tilbage til ønskelisterne")}</button></div>
       </div>`;
   }
 
   /* ---------- Profil: navn og fødselsdag ---------- */
   const fmtDate = (d) => {
     const [y, m, day] = String(d).slice(0, 10).split("-").map(Number);
-    return `${day}. ${["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"][m - 1]}${y > 1900 ? " " + y : ""}`;
+    return new Date(y > 1900 ? y : 2000, m - 1, day).toLocaleDateString(LOCALES[LANG], y > 1900 ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "long" });
   };
   // Gemmer navn/fødselsdag og holder fødselsdags-anledningen i takt (voksne og børn har en)
   async function saveProfile(pid, name, birthday) {
@@ -650,12 +691,12 @@
   function openProfileDialog(pid) {
     const p = personById(pid);
     $("#dlg").innerHTML = `<form class="card dlg" data-form="profile" data-id="${p.id}">
-      <h3>Redigér ${esc(p.name)}</h3>
-      <label>Navn<input name="name" type="text" maxlength="60" required value="${esc(p.name)}"></label>
-      ${p.kind !== "guest" ? `<label>Fødselsdag<input name="birthday" type="date" value="${esc(p.birthday ? String(p.birthday).slice(0, 10) : "")}"></label>
-      <p class="hint">Fødselsdagen bliver til en anledning med nedtælling.</p>` : ""}
+      <h3>${esc(T("Redigér {name}", { name: p.name }))}</h3>
+      <label>${T("Navn")}<input name="name" type="text" maxlength="60" required value="${esc(p.name)}"></label>
+      ${p.kind !== "guest" ? `<label>${T("Fødselsdag")}<input name="birthday" type="date" value="${esc(p.birthday ? String(p.birthday).slice(0, 10) : "")}"></label>
+      <p class="hint">${T("Fødselsdagen bliver til en anledning med nedtælling.")}</p>` : ""}
       <p class="err" data-err></p>
-      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Gem</button></div>
+      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">${T("Annullér")}</button><button type="submit" class="btn primary">${T("Gem")}</button></div>
     </form>`;
     $("#dlg").showModal();
   }
@@ -666,14 +707,14 @@
     const owner = S.me && S.me.is_owner;
     const kind = S.me && S.me.kind;
     const msg = owner
-      ? "Når du logger ud, har denne enhed ikke længere adgang. Du kommer kun ind igen med et personligt <b>gendannelseslink</b>. Lav og gem det først."
+      ? T("Når du logger ud, har denne enhed ikke længere adgang. Du kommer kun ind igen med et personligt <b>gendannelseslink</b>. Lav og gem det først.")
       : kind === "adult"
-        ? "Når du logger ud, har denne enhed ikke længere adgang. Du skal bruge et <b>nyt personligt link fra ejeren</b> for at komme ind igen."
-        : "Når du logger ud, kan du komme ind igen med gæstelinket, men som en ny gæst. Vil du i stedet slette dine oplysninger, så vælg <i>Forlad familien</i> under Indstillinger.";
-    $("#dlg").innerHTML = `<div class="card dlg"><h3>Log ud?</h3>
+        ? T("Når du logger ud, har denne enhed ikke længere adgang. Du skal bruge et <b>nyt personligt link fra ejeren</b> for at komme ind igen.")
+        : T("Når du logger ud, kan du komme ind igen med gæstelinket, men som en ny gæst. Vil du i stedet slette dine oplysninger, så vælg <i>Forlad familien</i> under Indstillinger.");
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>${T("Log ud?")}</h3>
       <p>${msg}</p>
-      ${owner ? '<div id="logout-link"><button class="btn" data-act="recovery-link">Lav gendannelseslink</button></div>' : ""}
-      <div class="dlg-actions"><span class="grow"></span><button class="btn" data-act="close">Annullér</button><button class="btn danger" data-act="logout-confirm">Log ud</button></div></div>`;
+      ${owner ? `<div id="logout-link"><button class="btn" data-act="recovery-link">${T("Lav gendannelseslink")}</button></div>` : ""}
+      <div class="dlg-actions"><span class="grow"></span><button class="btn" data-act="close">${T("Annullér")}</button><button class="btn danger" data-act="logout-confirm">${T("Log ud")}</button></div></div>`;
     $("#dlg").showModal();
   }
   async function doLogout() {
@@ -689,35 +730,36 @@
     let fb = [];
     try { fb = (await q(sb.from("feedback").select("message,status,created_at"))) || []; } catch {}
     const titleOf = (id) => (S.wishes.find((w) => w.id === id) || {}).title || "";
+    const k = (x) => T(x);   // nøglerne i filen følger sproget
     const data = {
-      eksporteret: new Date().toISOString(),
-      familie: S.family.name,
-      person: { navn: me.name || S.me.person_name, rolle: KIND[S.me.kind], ejer: !!S.me.is_owner, foedselsdag: me.birthday || null },
-      enheds_id: S.uid,
-      mine_oensker: S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(S.me.person_id))
-        .map((w) => ({ titel: w.title, link: w.url, billede: w.image, pris_kr: w.price, note: w.note, favorit: w.is_favorite, oprettet: w.created_at })),
-      mine_reservationer: S.claims.filter((c) => c.by_person_id === S.me.person_id)
-        .map((c) => ({ oenske: titleOf(c.wish_id), status: c.status === "bought" ? "købt" : "reserveret", opdateret: c.updated_at })),
-      mine_forslag: fb.map((f) => ({ tekst: f.message, status: f.status, sendt: f.created_at })),
+      [k("eksporteret")]: new Date().toISOString(),
+      [k("familie")]: S.family.name,
+      [k("person")]: { [k("navn")]: me.name || S.me.person_name, [k("rolle")]: kindLabel(S.me.kind), [k("ejer")]: !!S.me.is_owner, [k("foedselsdag")]: me.birthday || null },
+      [k("enheds_id")]: S.uid,
+      [k("mine_oensker")]: S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(S.me.person_id))
+        .map((w) => ({ [k("titel")]: w.title, [k("link")]: w.url, [k("billede")]: w.image, [k("pris_kr")]: w.price, [k("note")]: w.note, [k("favorit")]: w.is_favorite, [k("oprettet")]: w.created_at })),
+      [k("mine_reservationer")]: S.claims.filter((c) => c.by_person_id === S.me.person_id)
+        .map((c) => ({ [k("oenske")]: titleOf(c.wish_id), [k("status")]: c.status === "bought" ? T("købt") : T("reserveret"), [k("opdateret")]: c.updated_at })),
+      [k("mine_forslag")]: fb.map((f) => ({ [k("tekst")]: f.message, [k("status")]: f.status, [k("sendt")]: f.created_at })),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "voeu-mine-data.json";
+    a.download = T("voeu-mine-data.json");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast("Dine data er hentet ✓");
+    toast(T("Dine data er hentet ✓"));
   }
 
   /* ---------- Forslag til forbedringer ---------- */
   function openFeedback() {
     $("#dlg").innerHTML = `<form class="card dlg" data-form="feedback">
-      <h3>Forslag til forbedringer</h3>
-      <p>Hvad kunne gøre Voeu bedre? Skriv frit: en idé, noget der driller, eller noget du savner.</p>
-      <label>Dit forslag<textarea name="message" rows="6" maxlength="2000" required minlength="3" placeholder="Fx: Det ville være fedt, hvis …"></textarea></label>
-      <p class="hint">Dit navn og din familie sendes med, så vi kan spørge ind, hvis noget er uklart.</p>
+      <h3>${T("Forslag til forbedringer")}</h3>
+      <p>${T("Hvad kunne gøre Voeu bedre? Skriv frit: en idé, noget der driller, eller noget du savner.")}</p>
+      <label>${T("Dit forslag")}<textarea name="message" rows="6" maxlength="2000" required minlength="3" placeholder="${esc(T("Fx: Det ville være fedt, hvis …"))}"></textarea></label>
+      <p class="hint">${T("Dit navn og din familie sendes med, så vi kan spørge ind, hvis noget er uklart.")}</p>
       <p class="err" data-err></p>
-      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">Annullér</button><button type="submit" class="btn primary">Send</button></div>
+      <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" data-act="close">${T("Annullér")}</button><button type="submit" class="btn primary">${T("Send")}</button></div>
     </form>`;
     $("#dlg").showModal();
     $("#dlg [name=message]").focus();
@@ -726,7 +768,7 @@
     const message = form.message.value.trim();
     const row = await q(sb.from("feedback").insert({ message, family_id: S.fid || null }).select("id").single());
     $("#dlg").close();
-    toast("Tak for dit forslag! 🙏");
+    toast(T("Tak for dit forslag! 🙏"));
     // Giv besked til ejeren af appen (valgfrit; virker kun hvis den er sat op på serveren)
     try {
       const { data: { session } } = await sb.auth.getSession();
@@ -737,11 +779,11 @@
   function showLink(title, token, who) {
     const url = `${location.origin}${location.pathname}#/join/${token}`;
     $("#dlg").innerHTML = `<div class="card dlg"><h3>${esc(title)}</h3>
-      <p>Send dette link til <b>${esc(who)}</b>. Det virker <b>kun én gang</b> og udløber om 14 dage. Den, der åbner det, bliver ${esc(who)} på sin enhed.</p>
+      <p>${T("Send dette link til {who}. Det virker <b>kun én gang</b> og udløber om 14 dage. Den, der åbner det, bliver {who2} på sin enhed.", { who: `<b>${esc(who)}</b>`, who2: esc(who) })}</p>
       <div class="mono" id="linkbox">${esc(url)}</div>
-      <div class="dlg-actions"><button class="btn" data-act="close">Luk</button><span class="grow"></span>
-        ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(url)}">Del …</button>` : ""}
-        <button class="btn primary" data-act="copy" data-text="${esc(url)}">Kopiér link</button></div></div>`;
+      <div class="dlg-actions"><button class="btn" data-act="close">${T("Luk")}</button><span class="grow"></span>
+        ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(url)}">${T("Del …")}</button>` : ""}
+        <button class="btn primary" data-act="copy" data-text="${esc(url)}">${T("Kopiér link")}</button></div></div>`;
     $("#dlg").showModal();
   }
 
@@ -795,7 +837,7 @@
       case "edit-wish": return openWishDialog(S.wishes.find((w) => w.id === id));
       case "del-wish": {
         const w = S.wishes.find((x) => x.id === $("#dlg form").dataset.id);
-        if (!w || !confirm(`Slet "${w.title}"?`)) return;
+        if (!w || !confirm(T('Slet "{title}"?', { title: w.title }))) return;
         await attempt(async () => { await q(sb.from("wishes").delete().eq("id", w.id)); $("#dlg").close(); await refresh(); });
         return;
       }
@@ -807,14 +849,14 @@
       case "bought": return setClaim(() => q(sb.from("claims").update({ status: "bought" }).eq("wish_id", id).select("wish_id")));
       case "unclaim": return setClaim(() => q(sb.from("claims").delete().eq("wish_id", id)));
       case "copy":
-        try { await navigator.clipboard.writeText(el.dataset.text); toast("Kopieret ✓"); }
-        catch { prompt("Kopiér herfra:", el.dataset.text); }
+        try { await navigator.clipboard.writeText(el.dataset.text); toast(T("Kopieret ✓")); }
+        catch { prompt(T("Kopiér herfra:"), el.dataset.text); }
         return;
       case "share": try { await navigator.share({ url: el.dataset.text, title: "Voeu" }); } catch {} return;
       case "invite": {
         const p = personById(id);
         const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: id })));
-        if (token) showLink(id === S.me.person_id ? "Gendannelseslink" : "Invitationslink", token, id === S.me.person_id ? "dig" : p.name);
+        if (token) showLink(id === S.me.person_id ? T("Gendannelseslink") : T("Invitationslink"), token, id === S.me.person_id ? T("dig") : p.name);
         return;
       }
       case "admin-invite": {
@@ -823,7 +865,7 @@
         return;
       }
       case "del-person":
-        if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
+        if (!confirm(T("Fjern {name}? Alle deres ønsker og reservationer slettes også.", { name: el.dataset.name }))) return;
         return setClaim(() => q(sb.from("people").delete().eq("id", id)));
       case "edit-person": return openProfileDialog(id);
       case "export-data": return attempt(exportMyData);
@@ -834,19 +876,19 @@
         if (token) {
           const url = `${location.origin}${location.pathname}#/join/${token}`;
           $("#logout-link").innerHTML = `<div class="mono" id="recovery-url">${esc(url)}</div>
-            <div class="dlg-actions" style="margin-top:8px"><button class="btn primary" data-act="copy" data-text="${esc(url)}">Kopiér link</button></div>
-            <p class="hint">Gem linket et sikkert sted. Det virker kun én gang, og et nyt link erstatter dette.</p>`;
+            <div class="dlg-actions" style="margin-top:8px"><button class="btn primary" data-act="copy" data-text="${esc(url)}">${T("Kopiér link")}</button></div>
+            <p class="hint">${T("Gem linket et sikkert sted. Det virker kun én gang, og et nyt link erstatter dette.")}</p>`;
         }
         return;
       }
       case "leave-family":
-        if (!confirm("Forlad familien og slet dine oplysninger? Det kan ikke fortrydes. Du skal have et nyt link for at komme tilbage.")) return;
-        await attempt(async () => { await q(sb.rpc("leave_family", { p_family_id: S.fid })); ls.set("voeu_fid", ""); S.fid = null; location.hash = "#/"; toast("Du har forladt familien"); await route(); });
+        if (!confirm(T("Forlad familien og slet dine oplysninger? Det kan ikke fortrydes. Du skal have et nyt link for at komme tilbage."))) return;
+        await attempt(async () => { await q(sb.rpc("leave_family", { p_family_id: S.fid })); ls.set("voeu_fid", ""); S.fid = null; location.hash = "#/"; toast(T("Du har forladt familien")); await route(); });
         return;
       case "feedback": return openFeedback();
       case "del-share":
-        if (!confirm("Slet linket? Nye gæster kan ikke bruge det. Dem, der allerede er med, beholder deres adgang.")) return;
-        await attempt(async () => { await q(sb.rpc("delete_share_link", { p_id: id })); await loadGuestLink(); renderShare(); toast("Linket er slettet"); });
+        if (!confirm(T("Slet linket? Nye gæster kan ikke bruge det. Dem, der allerede er med, beholder deres adgang."))) return;
+        await attempt(async () => { await q(sb.rpc("delete_share_link", { p_id: id })); await loadGuestLink(); renderShare(); toast(T("Linket er slettet")); });
         return;
       case "fb-status": {
         await attempt(async () => {
@@ -863,14 +905,14 @@
         return;
       }
       case "rotate-guest":
-        if (!confirm("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen.")) return;
-        await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderShare(); toast("Nyt link lavet ✓"); });
+        if (!confirm(T("Lav et nyt gæstelink? Det gamle virker ikke mere til nye gæster. De, der allerede er med, beholder adgangen."))) return;
+        await attempt(async () => { S.guestToken = await q(sb.rpc("rotate_guest_link", { p_family_id: S.fid })); renderShare(); toast(T("Nyt link lavet ✓")); });
         return;
       case "del-event": return setClaim(() => q(sb.from("events").delete().eq("id", id)));
       case "delete-family": {
-        const name = prompt(`Skriv familiens navn (${S.family.name}) for at slette ALT. Det kan ikke fortrydes.`);
+        const name = prompt(T("Skriv familiens navn ({name}) for at slette ALT. Det kan ikke fortrydes.", { name: S.family.name }));
         if (name === null) return;
-        if (name.trim() !== S.family.name) return toast("Navnet passede ikke. Intet er slettet.", true);
+        if (name.trim() !== S.family.name) return toast(T("Navnet passede ikke. Intet er slettet."), true);
         await attempt(async () => { await q(sb.rpc("delete_family", { p_family_id: S.fid })); ls.set("voeu_fid", ""); location.hash = "#/"; await route(); });
         return;
       }
@@ -879,6 +921,12 @@
 
   document.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.change === "lang") {
+      if (!LANGS[t.value]) return;
+      ls.set("voeu_lang", t.value); LANG = t.value; document.documentElement.lang = LANG;
+      route();
+      return;
+    }
     if (t.dataset.change === "family") { ls.set("voeu_fid", t.value); S.fid = t.value; S.tab = null; route(); }
     if (t.dataset.change === "event") {
       const p = personById(S.tab);
@@ -910,20 +958,20 @@
         await saveProfile(pid, f.name.value.trim(), f.birthday ? f.birthday.value : "");
         if (kind === "profile") $("#dlg").close();
         await loadMemberships(); await loadFamily();
-        toast("Gemt ✓");
+        toast(T("Gemt ✓"));
         return renderSettings();
       }
       if (kind === "feedback") return sendFeedback(f);
       if (kind === "new-share") {
         await q(sb.rpc("create_share_link", { p_family_id: S.fid, p_scope_person_id: f.person.value }));
-        await loadGuestLink(); renderShare(); toast("Linket er oprettet ✓");
+        await loadGuestLink(); renderShare(); toast(T("Linket er oprettet ✓"));
         return;
       }
       if (kind === "guest-join") {
         const r = await q(sb.rpc("join_as_guest", { p_token: f.dataset.token, p_name: f.name.value }));
         ls.set("voeu_fid", r.family_id);
         history.replaceState(null, "", location.pathname + location.search + "#/");
-        toast("Velkommen!");
+        toast(T("Velkommen!"));
         return route();
       }
       if (kind === "paste-link") {
@@ -931,7 +979,7 @@
         const g = raw.match(/#\/g\/([^\s?#/]+)/);
         if (g) { location.hash = "#/g/" + encodeURIComponent(g[1]); return; }
         const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
-        if (!m) return fail("Det ligner ikke et link fra Voeu.");
+        if (!m) return fail(T("Det ligner ikke et link fra Voeu."));
         location.hash = "#/join/" + encodeURIComponent(m[1]);
         return;
       }
@@ -949,12 +997,12 @@
       }
       if (kind === "rename-family") {
         await q(sb.from("families").update({ name: f.name.value.trim() }).eq("id", S.fid).select("id"));
-        await loadFamily(); toast("Gemt ✓"); return renderSettings();
+        await loadFamily(); toast(T("Gemt ✓")); return renderSettings();
       }
       if (kind === "admin-find") {
         const rows = await q(sb.rpc("admin_find", { p_query: f.q.value }));
         $("#admin-results").innerHTML = rows.length ? rows.map((r) =>
-          `<div class="prow"><div class="who"><b>${esc(r.person_name)}</b><div class="sub">${esc(r.family_name)} · ${KIND[r.kind]}${r.is_owner ? " · ejer" : ""}${r.kind === "child" ? "" : r.claimed ? " · har enhed" : " · ingen enhed"}</div></div>
+          `<div class="prow"><div class="who"><b>${esc(r.person_name)}</b><div class="sub">${esc(r.family_name)} · ${KIND_DA[r.kind]}${r.is_owner ? " · ejer" : ""}${r.kind === "child" ? "" : r.claimed ? " · har enhed" : " · ingen enhed"}</div></div>
            <div class="acts">${r.kind !== "child" ? `<button class="btn small" data-act="admin-invite" data-id="${r.person_id}" data-name="${esc(r.person_name)}">Nyt magisk link</button>` : ""}</div></div>`).join("")
           : '<p class="hint">Ingen fundet.</p>';
       }
