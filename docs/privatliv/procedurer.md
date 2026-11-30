@@ -1,6 +1,6 @@
 # Procedurer
 
-Sidst opdateret: 30. november 2026 · Ansvarlig: [UDFYLD]
+Sidst opdateret: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen
 
 ## 1. Anmodninger fra registrerede (indsigt, sletning m.m.)
 **Frist:** svar senest **1 måned** efter modtagelsen (kan forlænges med to måneder ved komplekse sager; giv besked inden for den første måned).

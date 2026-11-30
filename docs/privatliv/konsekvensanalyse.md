@@ -1,6 +1,6 @@
 # Screening: kræver Voeu en konsekvensanalyse (DPIA)?
 
-Sidst vurderet: 30. november 2026 · Ansvarlig: [UDFYLD]
+Sidst vurderet: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen
 
 > Udkast til egen vurdering. Lad en jurist bekræfte, især hvis tjenesten vokser.
 

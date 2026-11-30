@@ -1,6 +1,6 @@
 # Fortegnelse over behandlingsaktiviteter (GDPR art. 30)
 
-Sidst opdateret: 30. november 2026 · Ansvarlig: [UDFYLD: navn] · Kontakt: [UDFYLD: e-mail]
+Sidst opdateret: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen (privatperson) · Kontakt: rasmusgregers@gmail.com
 
 ## 1. Drift af ønskelister (kerneservicen)
 | | |

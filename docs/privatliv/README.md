@@ -13,10 +13,10 @@ Dette er de interne dokumenter, der hører til Voeus privatlivspolitik (`public/
 | [konsekvensanalyse.md](konsekvensanalyse.md) | Screening: skal der laves en DPIA? |
 
 ## Tjekliste før appen deles med andre familier
-- [ ] Udfyld alle gule `[UDFYLD: …]`-felter i `public/privatliv.html` og `public/vilkaar.html` (navn, adresse, kontakt-e-mail, region, sikkerhedskopi-periode). Søg efter `todo` i filerne.
-- [ ] Opret en kontakt-e-mail til privatlivsspørgsmål, som du tjekker jævnligt.
+- [x] Navn, kontakt-e-mail og region er udfyldt (ingen postadresse). Resterende gule `[UDFYLD: …]`-felter i `public/privatliv.html` og `public/vilkaar.html`: overførselsgrundlag, sikkerhedskopi-periode, ntfy og juridisk gennemgang. Søg efter `todo` i filerne.
+- [x] Kontakt-e-mail er angivet (rasmusgregers@gmail.com). Overvej en dedikeret adresse, før appen får mange brugere, da adressen er offentlig.
 - [ ] Indgå/acceptér databehandleraftaler hos Supabase og Netlify (se `databehandlere.md`).
-- [ ] Bekræft Supabase-projektets region (helst EU) og skriv den i politikken.
+- [x] Supabase-region bekræftet: EU (Irland) og skrevet i politikken.
 - [ ] Slå begrænsning af anonyme konti (CAPTCHA/rate limits) til i Supabase.
 - [ ] Bestem, om besked om forslag (ntfy) bruges. Slet ellers punktet i politikken.
 - [ ] Lad en jurist gennemgå politik og vilkår (især vilkårenes pkt. 8).

@@ -4,7 +4,7 @@ Sidst opdateret: 30. november 2026
 
 | Leverandør | Rolle | Data | Region / overførsel | Aftale | Status |
 |---|---|---|---|---|---|
-| **Supabase, Inc.** | Databehandler: database og anonyme brugerkonti | Alle appens data (se fortegnelse.md) | Projektets region: [UDFYLD, helst EU]. Leverandøren er amerikansk | Databehandleraftale (DPA) fra Supabase | [ ] Accepteret/underskrevet · [ ] Region bekræftet |
+| **Supabase, Inc.** | Databehandler: database og anonyme brugerkonti | Alle appens data (se fortegnelse.md) | Projektets region: EU (Irland). Leverandøren er amerikansk | Databehandleraftale (DPA) fra Supabase | [ ] Accepteret/underskrevet · [x] Region bekræftet (EU, Irland) |
 | **Netlify, Inc.** | Databehandler: hosting, serverfunktioner, logfiler | Forespørgsler (IP, tid), indhold der passerer funktionerne | Amerikansk leverandør | DPA fra Netlify | [ ] Accepteret/underskrevet |
 | **ntfy.sh** *(valgfri)* | Underdatabehandler/modtager af beskeder om forslag | Forslagets tekst og familiens navn | Se ntfy.sh's vilkår | Ingen aftale nødvendig, hvis funktionen ikke bruges. Brug ellers et selv-hostet ntfy eller drop funktionen | [ ] Besluttet: bruges / bruges ikke |
 | **GitHub, Inc.** | Kildekode (ingen persondata) | Ingen brugerdata. Må ikke indeholde hemmelige nøgler | n/a | Ikke relevant for persondata | OK |
