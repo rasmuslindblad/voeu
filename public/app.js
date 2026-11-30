@@ -1,0 +1,627 @@
+/* Deseo – ønskelister for familien.
+ * Ingen login: hver enhed er en anonym Supabase-bruger. En enhed bliver til en person
+ * i en familie via et personligt engangslink (#/join/<kode>).
+ * Adgangsreglerne (hvem må se hvad) ligger i databasen (supabase/001_schema.sql). */
+(() => {
+  "use strict";
+
+  const CFG = window.DESEO;
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+
+  /* ---------- Små hjælpere ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ls = {
+    get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+  };
+  const kr = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " kr.";
+  const genitive = (name) => (/[sxz]$/i.test(name) ? name + "'" : name + "s");
+  const KIND = { adult: "Voksen", child: "Barn", guest: "Gæst" };
+
+  let toastTimer;
+  function toast(msg, bad) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.className = "show" + (bad ? " bad" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = ""; }, bad ? 4500 : 2200);
+  }
+
+  function nice(error) {
+    const m = (error && error.message) || String(error);
+    if (/row-level security|permission denied/i.test(m)) return "Det har du ikke ret til.";
+    if (/duplicate key/i.test(m)) return "Det findes allerede.";
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Ingen forbindelse. Prøv igen.";
+    return m;
+  }
+  // Kør en Supabase-forespørgsel; kast fejl, returnér data
+  async function q(p) {
+    const { data, error } = await p;
+    if (error) throw error;
+    return data;
+  }
+  async function attempt(fn) {
+    try { return await fn(); } catch (e) { toast(nice(e), true); return undefined; }
+  }
+
+  /* ---------- Tilstand ---------- */
+  const S = {
+    uid: null,
+    memberships: [],
+    fid: null,
+    me: null,                 // { person_id, kind, is_owner, person_name }
+    family: null,
+    people: [], wishes: [], wp: [], claims: [], events: [],
+    subjects: new Map(), claimBy: new Map(),
+    tab: null,
+  };
+  let tickTimer = null;
+
+  const personById = (id) => S.people.find((p) => p.id === id);
+  const personName = (id) => (personById(id) || {}).name || "ukendt";
+  const isAdult = () => S.me && S.me.kind === "adult";
+
+  /* ---------- Opstart og routing ---------- */
+  async function boot() {
+    renderLoading();
+    try {
+      let { data: { session } } = await sb.auth.getSession();
+      if (!session) {
+        const { data, error } = await sb.auth.signInAnonymously();
+        if (error) throw error;
+        session = data.session;
+      }
+      S.uid = session.user.id;
+    } catch (e) {
+      return renderFatal(nice(e));
+    }
+    window.addEventListener("hashchange", route);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && S.fid && currentRoute() === "home") refresh(); });
+    await route();
+  }
+
+  const currentRoute = () => {
+    const h = location.hash.replace(/^#\/?/, "");
+    if (h.startsWith("join/")) return "join";
+    if (h === "admin") return "admin";
+    if (h === "settings") return "settings";
+    return "home";
+  };
+
+  async function route() {
+    stopTick();
+    const r = currentRoute();
+    try {
+      if (r === "join") return await doJoin(decodeURIComponent(location.hash.replace(/^#\/?join\//, "")));
+      await loadMemberships();
+      if (r === "admin") return await renderAdmin();
+      if (!S.memberships.length) return renderWelcome();
+      await loadFamily();
+      if (r === "settings") return renderSettings();
+      return renderHome();
+    } catch (e) {
+      renderFatal(nice(e));
+    }
+  }
+
+  async function loadMemberships() {
+    S.memberships = (await q(sb.rpc("my_memberships"))) || [];
+    const saved = ls.get("deseo_fid");
+    const m = S.memberships.find((x) => x.family_id === saved) || S.memberships[0];
+    S.fid = m ? m.family_id : null;
+    S.me = m ? { person_id: m.person_id, kind: m.kind, is_owner: m.is_owner, person_name: m.person_name } : null;
+  }
+
+  async function loadFamily() {
+    const fid = S.fid;
+    const [fam, people, wishes, claims, events] = await Promise.all([
+      q(sb.from("families").select("id,name").eq("id", fid)),
+      q(sb.from("people").select("id,family_id,name,kind,birthday,is_owner,claimed_at,created_at").eq("family_id", fid)),
+      q(sb.from("wishes").select("id,family_id,title,url,image,price,note,is_favorite,created_at").eq("family_id", fid)),
+      q(sb.from("claims").select("wish_id,status,by_person_id,updated_at")),
+      q(sb.from("events").select("id,name,kind,event_date,person_id,recurring").eq("family_id", fid)),
+    ]);
+    S.family = fam[0] || { id: fid, name: "" };
+    S.people = people.sort((a, b) => (a.kind === "adult" ? 0 : 1) - (b.kind === "adult" ? 0 : 1) || a.created_at.localeCompare(b.created_at));
+    S.wishes = wishes;
+    const ids = S.people.map((p) => p.id);
+    S.wp = ids.length ? await q(sb.from("wish_people").select("wish_id,person_id").in("person_id", ids)) : [];
+    const wishIds = new Set(wishes.map((w) => w.id));
+    S.claims = claims.filter((c) => wishIds.has(c.wish_id));
+    S.events = events;
+    S.subjects = new Map();
+    for (const r of S.wp) { if (!S.subjects.has(r.wish_id)) S.subjects.set(r.wish_id, []); S.subjects.get(r.wish_id).push(r.person_id); }
+    S.claimBy = new Map(S.claims.map((c) => [c.wish_id, c]));
+    const lists = listPeople();
+    if (!lists.some((p) => p.id === S.tab)) {
+      const saved = ls.get("deseo_tab_" + fid);
+      S.tab = (lists.find((p) => p.id === saved) || lists.find((p) => p.id === S.me.person_id) || lists[0] || {}).id || null;
+    }
+  }
+
+  async function refresh() {
+    try { await loadFamily(); const r = currentRoute(); if (r === "home") renderHome(true); if (r === "settings") renderSettings(); }
+    catch (e) { toast(nice(e), true); }
+  }
+
+  const listPeople = () => S.people.filter((p) => p.kind !== "guest");
+
+  /* ---------- Visninger ---------- */
+  const root = () => $("#root");
+  const renderLoading = () => { root().innerHTML = '<div class="center"><div class="spinner" aria-label="Indlæser"></div></div>'; };
+  function renderFatal(msg) {
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><p class="lead">Noget gik galt.</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">Prøv igen</button></div></div>`;
+  }
+
+  /* --- Velkomst: opret familie eller brug link --- */
+  function renderWelcome() {
+    root().innerHTML = `
+      <div class="center"><div class="card panel">
+        <div class="brand" style="text-align:center">Deseo<i>✦</i></div>
+        <h1>Velkommen</h1>
+        <p class="lead">Ønskelister for hele familien. Ingen login, ingen reklamer.</p>
+        <form data-form="create-family">
+          <label>Familiens navn<input name="family" type="text" maxlength="80" required placeholder="Fx Familien Hansen"></label>
+          <label>Dit navn<input name="me" type="text" maxlength="60" required placeholder="Fx Maria"></label>
+          <p class="err" data-err></p>
+          <button class="btn primary wide" type="submit">Opret familie</button>
+        </form>
+        <div class="split">eller</div>
+        <form data-form="paste-link">
+          <label>Har du fået et link?<input name="link" type="text" placeholder="Indsæt linket her" autocomplete="off"></label>
+          <p class="err" data-err></p>
+          <button class="btn wide" type="submit">Brug linket</button>
+        </form>
+      </div></div>`;
+  }
+
+  async function doJoin(token) {
+    root().innerHTML = '<div class="center"><div class="card panel"><div class="spinner"></div><p class="lead">Åbner dit link …</p></div></div>';
+    try {
+      const r = await q(sb.rpc("claim_invite", { p_token: token }));
+      ls.set("deseo_fid", r.family_id);
+      history.replaceState(null, "", location.pathname + location.search + "#/");
+      toast("Velkommen!");
+      await route();
+    } catch (e) {
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><h1>Linket virker ikke</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">Bed den, der inviterede dig, om et nyt link.</p><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+    }
+  }
+
+  /* --- Forside --- */
+  function renderHome(keepScroll) {
+    const y = keepScroll ? window.scrollY : 0;
+    const lists = listPeople();
+    const cur = personById(S.tab);
+    const tabs = lists.map((p) => {
+      const open = S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(p.id) && (S.claimBy.get(w.id) || {}).status !== "bought").length;
+      return `<button class="tab" role="tab" aria-selected="${p.id === S.tab}" data-act="tab" data-id="${p.id}">${esc(p.name)}<span class="count">${open || ""}</span></button>`;
+    }).join("");
+    const switcher = S.memberships.length > 1
+      ? `<select aria-label="Skift familie" data-change="family">${S.memberships.map((m) => `<option value="${m.family_id}" ${m.family_id === S.fid ? "selected" : ""}>${esc(m.family_name)}</option>`).join("")}</select>`
+      : `<span class="famname">${esc(S.family.name)}</span>`;
+    const mine = cur && cur.id === S.me.person_id;
+    const wishes = cur ? sortedWishes(cur.id) : [];
+    root().innerHTML = `
+      <header class="top">
+        <div class="topbar">
+          <div class="fam"><span class="brand">Deseo</span>${switcher}</div>
+          <button class="iconbtn" data-act="settings" aria-label="Indstillinger">⚙</button>
+        </div>
+        <div id="countdown" class="countdown"></div>
+        <nav class="tabs" role="tablist" aria-label="Personer">${tabs}</nav>
+      </header>
+      <section class="card sheet">
+        <div class="sheet-head">
+          <h2>${cur ? esc(genitive(cur.name)) + " ønsker" : "Ønsker"}</h2>
+          ${isAdult() && cur ? '<button class="btn primary" data-act="new-wish">+ Nyt ønske</button>' : ""}
+        </div>
+        ${mine ? '<p class="note">🤫 Her skjules, hvad der er reserveret eller købt, så det kan blive en overraskelse.</p>' : ""}
+        <ul class="wishes">${wishes.map(wishRow).join("")}</ul>
+        ${wishes.length ? "" : `<p class="empty">${cur ? "Her er endnu ingen ønsker." : "Her er ingen personer endnu."}</p>`}
+      </section>`;
+    if (keepScroll) window.scrollTo(0, y);
+    startTick();
+  }
+
+  function sortedWishes(pid) {
+    const done = (w) => ((S.claimBy.get(w.id) || {}).status === "bought" ? 1 : 0);
+    return S.wishes
+      .filter((w) => (S.subjects.get(w.id) || []).includes(pid))
+      .sort((a, b) => done(a) - done(b) || (b.is_favorite - a.is_favorite) || a.created_at.localeCompare(b.created_at));
+  }
+
+  function wishRow(w) {
+    const subj = S.subjects.get(w.id) || [];
+    const iAmSubject = subj.includes(S.me.person_id);
+    const c = S.claimBy.get(w.id);
+    const bought = c && c.status === "bought";
+    const others = subj.filter((id) => id !== S.tab).map(personName);
+    const img = w.image
+      ? `<img class="thumb" src="${esc(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+      : '<div class="thumb ph">🎁</div>';
+    const meta = [w.price ? `<span class="price">${kr(w.price)}</span>` : "", w.note ? esc(w.note) : ""].filter(Boolean).join(" · ");
+    const inner = `${img}<div class="wtext">
+        ${w.is_favorite ? '<div class="toptag">★ Favorit</div>' : ""}
+        <div class="wtitle">${esc(w.title)}${w.url ? '<span class="go">↗</span>' : ""}</div>
+        ${meta ? `<div class="wmeta">${meta}</div>` : ""}
+        ${others.length ? `<span class="shared">Fælles med ${others.map(esc).join(" &amp; ")}</span>` : ""}
+      </div>`;
+    const main = w.url
+      ? `<a class="main" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
+      : `<div class="main">${inner}</div>`;
+
+    let side = "";
+    if (iAmSubject) {
+      side = '<div class="status-line" title="Status er skjult for dig, så gaven kan blive en overraskelse">🤫</div>';
+    } else if (!c) {
+      side = `<button class="pill" data-act="claim" data-id="${w.id}">Jeg køber den</button>`;
+    } else {
+      const who = personName(c.by_person_id);
+      const canChange = c.by_person_id === S.me.person_id || isAdult();
+      const label = bought ? "Købt" : "Reserveret";
+      side = `<div class="status-line">${label} af ${esc(who)}${canChange ? `<button class="linkbtn" data-act="unclaim" data-id="${w.id}">fortryd</button>` : ""}</div>`;
+      if (!bought && canChange) side = `<button class="pill buy" data-act="bought" data-id="${w.id}">Markér købt</button>` + side;
+    }
+    const tools = isAdult()
+      ? `<div class="adm"><button class="tool star ${w.is_favorite ? "on" : ""}" data-act="fav" data-id="${w.id}" title="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}" aria-label="${w.is_favorite ? "Fjern som favorit" : "Markér som favorit"}: ${esc(w.title)}">${w.is_favorite ? "★" : "☆"}</button><button class="tool" data-act="edit-wish" data-id="${w.id}" title="Redigér" aria-label="Redigér ${esc(w.title)}">✎</button></div>`
+      : "";
+    return `<li class="wish${bought ? " done" : ""}${w.is_favorite ? " fav" : ""}">${main}<div class="side">${side}${tools}</div></li>`;
+  }
+
+  /* ---------- Anledninger og nedtælling ---------- */
+  const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  function nextOccurrence(ev) {
+    const [y, m, d] = String(ev.event_date).slice(0, 10).split("-").map(Number);
+    const today = startOfToday();
+    if (ev.recurring) {
+      let t = new Date(today.getFullYear(), m - 1, d);
+      if (t < today) t = new Date(today.getFullYear() + 1, m - 1, d);
+      return t;
+    }
+    const t = new Date(y, m - 1, d);
+    return t < today ? null : t;
+  }
+  function upcoming() {
+    return S.events.map((e) => ({ e, at: nextOccurrence(e) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
+  }
+  function chosenEvent() {
+    const list = upcoming();
+    if (!list.length) return null;
+    const saved = ls.get("deseo_ev_" + S.fid);
+    return list.find((x) => x.e.id === saved) || list.find((x) => x.e.kind === "christmas") || list[0];
+  }
+  function startTick() {
+    stopTick();
+    paintCountdown();
+    tickTimer = setInterval(paintCountdown, 1000);
+  }
+  function stopTick() { clearInterval(tickTimer); tickTimer = null; }
+  function paintCountdown() {
+    const box = $("#countdown");
+    if (!box) return stopTick();
+    const ch = chosenEvent();
+    if (!ch) { box.innerHTML = ""; return; }
+    const list = upcoming();
+    const sel = list.length > 1
+      ? `<select aria-label="Vælg anledning" data-change="event">${list.map((x) => `<option value="${x.e.id}" ${x.e.id === ch.e.id ? "selected" : ""}>${esc(x.e.name)}</option>`).join("")}</select>`
+      : esc(ch.e.name);
+    const now = new Date();
+    let ms = ch.at - now;
+    if (ms <= 0) { box.innerHTML = `<div class="cd-today">${esc(ch.e.name)} er i dag 🎉</div>`; return; }
+    const d = Math.floor(ms / 864e5); ms -= d * 864e5;
+    const h = Math.floor(ms / 36e5); ms -= h * 36e5;
+    const mi = Math.floor(ms / 6e4); ms -= mi * 6e4;
+    const s = Math.floor(ms / 1e3);
+    const u = (n, l) => `<div class="cd"><span class="n">${n}</span><span class="l">${l}</span></div>`;
+    // Undgå at nulstille <select> mens den er åben
+    const sig = `${ch.e.id}|${list.length}`;
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = `${u("", "dage")}${u("", "timer")}${u("", "min")}${u("", "sek")}<div class="cd-cap">til ${sel}</div>`;
+    }
+    const ns = box.querySelectorAll(".n");
+    [d, h, mi, s].forEach((v, i) => { ns[i].textContent = v; });
+    box.querySelectorAll(".l")[0].textContent = d === 1 ? "dag" : "dage";
+    box.querySelectorAll(".l")[1].textContent = h === 1 ? "time" : "timer";
+  }
+
+  /* ---------- Ønske-dialog (voksne) ---------- */
+  function openWishDialog(w) {
+    const subj = w ? (S.subjects.get(w.id) || []) : [S.tab];
+    const people = listPeople();
+    $("#dlg").innerHTML = `<form class="card dlg" data-form="wish" data-id="${w ? w.id : ""}">
+        <h3>${w ? "Redigér ønske" : "Nyt ønske"}</h3>
+        <label>Link til købsside<input name="url" type="url" inputmode="url" placeholder="https://…" value="${esc(w ? w.url || "" : "")}"></label>
+        <p class="hint" data-meta></p>
+        <label>Hvad ønskes?<input name="title" type="text" maxlength="200" required value="${esc(w ? w.title : "")}"></label>
+        <div class="row2">
+          <label>Pris i kr. (valgfri)<input name="price" type="number" min="0" step="any" inputmode="numeric" placeholder="299" value="${w && w.price ? w.price : ""}"></label>
+          <label>Billede-link (valgfri)<input name="image" type="url" placeholder="https://…" value="${esc(w ? w.image || "" : "")}"></label>
+        </div>
+        <label>Note (størrelse, farve …)<input name="note" type="text" maxlength="300" value="${esc(w ? w.note || "" : "")}"></label>
+        <label class="chk"><input name="fav" type="checkbox" ${w && w.is_favorite ? "checked" : ""}> ★ Favorit (vises øverst på listen)</label>
+        <fieldset><legend>Hvem ønsker det? (flere = fælles ønske)</legend>
+          <div class="checks">${people.map((p) => `<label><input type="checkbox" name="who" value="${p.id}" ${subj.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>
+        </fieldset>
+        <p class="err" data-err></p>
+        <div class="dlg-actions">
+          ${w ? '<button type="button" class="btn danger" data-act="del-wish">Slet</button>' : ""}
+          <span class="grow"></span>
+          <button type="button" class="btn" data-act="close">Annullér</button>
+          <button type="submit" class="btn primary">Gem</button>
+        </div></form>`;
+    $("#dlg").showModal();
+    const url = $("#dlg [name=url]");
+    let last = w && w.url ? w.url : "";
+    const grab = async () => {
+      const u = url.value.trim();
+      if (!/^https?:\/\//i.test(u) || u === last) return;
+      last = u;
+      const hint = $("#dlg [data-meta]");
+      hint.textContent = "Henter titel og billede …";
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        const res = await fetch(`${CFG.metaEndpoint}?url=${encodeURIComponent(u)}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
+        const m = await res.json();
+        if (!res.ok) throw new Error(m.error || "Fejl");
+        const f = $("#dlg form");
+        if (m.title && !f.title.value) f.title.value = m.title;
+        if (m.image && !f.image.value) f.image.value = m.image;
+        if (m.price && !f.price.value) f.price.value = m.price;
+        hint.textContent = m.title ? "Fandt oplysninger – ret til, hvis noget er forkert." : "Kunne ikke læse siden. Skriv titlen selv.";
+      } catch { hint.textContent = "Kunne ikke læse siden. Skriv titlen selv."; }
+    };
+    url.addEventListener("change", grab);
+    url.addEventListener("paste", () => setTimeout(grab, 50));
+    if (!w) url.focus();
+  }
+
+  async function saveWish(form) {
+    const id = form.dataset.id;
+    const who = [...form.querySelectorAll("[name=who]:checked")].map((c) => c.value);
+    const err = form.querySelector("[data-err]");
+    if (!who.length) { err.textContent = "Vælg mindst én person."; return; }
+    const priceRaw = form.price.value.trim();
+    const price = priceRaw === "" ? null : Math.round(parseFloat(priceRaw.replace(",", ".")));
+    const row = {
+      title: form.title.value.trim(),
+      url: form.url.value.trim() || null,
+      image: form.image.value.trim() || null,
+      price: Number.isFinite(price) && price >= 0 ? price : null,
+      note: form.note.value.trim() || null,
+      is_favorite: form.fav.checked,
+    };
+    err.textContent = "";
+    try {
+      if (id) {
+        await q(sb.from("wishes").update(row).eq("id", id).select("id"));
+        const old = S.subjects.get(id) || [];
+        const del = old.filter((x) => !who.includes(x));
+        const add = who.filter((x) => !old.includes(x));
+        if (del.length) await q(sb.from("wish_people").delete().eq("wish_id", id).in("person_id", del));
+        if (add.length) await q(sb.from("wish_people").insert(add.map((p) => ({ wish_id: id, person_id: p }))));
+      } else {
+        const w = await q(sb.from("wishes").insert({ family_id: S.fid, ...row }).select("id").single());
+        try { await q(sb.from("wish_people").insert(who.map((p) => ({ wish_id: w.id, person_id: p })))); }
+        catch (e) { await sb.from("wishes").delete().eq("id", w.id); throw e; }
+      }
+      $("#dlg").close();
+      await refresh();
+    } catch (e) { err.textContent = nice(e); }
+  }
+
+  /* ---------- Reservation / køb ---------- */
+  const setClaim = (fn) => attempt(async () => { await fn(); await refresh(); });
+
+  /* ---------- Indstillinger ---------- */
+  function renderSettings() {
+    const owner = S.me.is_owner, adult = isAdult();
+    const people = S.people.map((p) => {
+      const canInvite = owner && p.kind !== "child";
+      const sub = `${KIND[p.kind]}${p.is_owner ? " · ejer" : ""}${p.kind === "child" ? "" : p.claimed_at ? " · har enhed" : " · ikke inviteret endnu"}`;
+      return `<div class="prow"><div class="who"><b>${esc(p.name)}</b><div class="sub">${sub}</div></div><div class="acts">
+        ${canInvite ? `<button class="btn small" data-act="invite" data-id="${p.id}">${p.claimed_at ? "Nyt link" : "Invitér"}</button>` : ""}
+        ${owner && !p.is_owner ? `<button class="btn small danger" data-act="del-person" data-id="${p.id}" data-name="${esc(p.name)}">Fjern</button>` : ""}</div></div>`;
+    }).join("");
+    const events = S.events.slice().sort((a, b) => a.event_date.localeCompare(b.event_date)).map((e) =>
+      `<div class="prow"><div class="who"><b>${esc(e.name)}</b><div class="sub">${esc(e.event_date)}${e.recurring ? " · gentages hvert år" : ""}</div></div>
+       <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">Fjern</button>` : ""}</div></div>`).join("");
+    root().innerHTML = `
+      <div class="page">
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Indstillinger</h1></div>
+
+        <section class="card section"><h2>Mig</h2>
+          <p>Du er <b>${esc(S.me.person_name)}</b> i <b>${esc(S.family.name)}</b> (${KIND[S.me.kind].toLowerCase()}${owner ? ", ejer" : ""}).</p>
+          <p class="hint">Enheds-id (giv det kun til support, hvis du bliver bedt om det):</p>
+          <div class="mono">${esc(S.uid)}</div>
+          <div><button class="btn small" data-act="copy" data-text="${esc(S.uid)}">Kopiér enheds-id</button></div>
+        </section>
+
+        <section class="card section"><h2>Personer</h2>
+          <div class="rows">${people}</div>
+          ${adult ? `<form data-form="add-person" class="rows">
+            <h3 style="font-size:1.2rem">Tilføj person</h3>
+            <label>Navn<input name="name" type="text" maxlength="60" required></label>
+            <div class="row2">
+              <label>Rolle<select class="field" name="kind"><option value="child">Barn (ingen enhed)</option><option value="guest">Gæst (fx bedsteforælder)</option>${owner ? '<option value="adult">Voksen</option>' : ""}</select></label>
+              <label>Fødselsdag (valgfri)<input name="birthday" type="date"></label>
+            </div>
+            <p class="err" data-err></p>
+            <button class="btn primary" type="submit">Tilføj</button>
+          </form>` : ""}
+        </section>
+
+        <section class="card section"><h2>Anledninger</h2>
+          <div class="rows">${events || '<p class="hint">Ingen anledninger.</p>'}</div>
+          ${adult ? `<form data-form="add-event">
+            <h3 style="font-size:1.2rem">Tilføj anledning</h3>
+            <div class="row2"><label>Navn<input name="name" type="text" maxlength="80" required placeholder="Fx Bryllupsdag"></label>
+            <label>Dato<input name="date" type="date" required></label></div>
+            <label class="chk"><input name="rec" type="checkbox" checked> Gentages hvert år</label>
+            <p class="err" data-err></p>
+            <button class="btn primary" type="submit">Tilføj</button>
+          </form>` : ""}
+        </section>
+
+        ${owner ? `<section class="card section"><h2>Familie</h2>
+          <form data-form="rename-family"><label>Familiens navn<input name="name" type="text" maxlength="80" required value="${esc(S.family.name)}"></label>
+            <p class="err" data-err></p><div><button class="btn" type="submit">Gem navn</button></div></form>
+          <div><button class="btn small" data-act="invite" data-id="${S.me.person_id}">Gendannelseslink til mig selv</button>
+            <p class="hint" style="margin-top:6px">Gem linket et sikkert sted. Mister du din telefon, kan du åbne det på en ny enhed. Det virker kun én gang.</p></div>
+          <div><button class="btn small danger" data-act="delete-family">Slet familien og alle data</button></div>
+        </section>` : ""}
+
+        <div style="text-align:center"><button class="link" data-act="home">Tilbage til ønskelisterne</button></div>
+      </div>`;
+  }
+
+  function showLink(title, token, who) {
+    const url = `${location.origin}${location.pathname}#/join/${token}`;
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>${esc(title)}</h3>
+      <p>Send dette link til <b>${esc(who)}</b>. Det virker <b>kun én gang</b> og udløber om 14 dage. Den, der åbner det, bliver ${esc(who)} på sin enhed.</p>
+      <div class="mono" id="linkbox">${esc(url)}</div>
+      <div class="dlg-actions"><button class="btn" data-act="close">Luk</button><span class="grow"></span>
+        ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(url)}">Del …</button>` : ""}
+        <button class="btn primary" data-act="copy" data-text="${esc(url)}">Kopiér link</button></div></div>`;
+    $("#dlg").showModal();
+  }
+
+  /* ---------- Super admin (support) ---------- */
+  async function renderAdmin() {
+    const isAdmin = await q(sb.rpc("is_platform_admin"));
+    if (!isAdmin) {
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Deseo</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      return;
+    }
+    root().innerHTML = `<div class="page"><div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Support</h1></div>
+      <section class="card section"><h2>Find person</h2>
+        <form data-form="admin-find"><label>Familie- eller personnavn<input name="q" type="text" minlength="2" required></label><p class="err" data-err></p><button class="btn primary" type="submit">Søg</button></form>
+        <div id="admin-results" class="rows"></div>
+        <p class="hint">Alle søgninger og nye links logges.</p>
+      </section></div>`;
+  }
+
+  /* ---------- Hændelser ---------- */
+  document.addEventListener("error", (e) => {
+    const t = e.target;
+    if (t && t.tagName === "IMG" && t.classList.contains("thumb")) {
+      const ph = document.createElement("div");
+      ph.className = "thumb ph"; ph.textContent = "🎁";
+      t.replaceWith(ph);
+    }
+  }, true);
+
+  document.addEventListener("click", async (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const act = el.dataset.act, id = el.dataset.id;
+    switch (act) {
+      case "reload": return location.reload();
+      case "home": if ($("#dlg").open) $("#dlg").close(); if (location.hash && location.hash !== "#/") location.hash = "#/"; else route(); return;
+      case "settings": location.hash = "#/settings"; return;
+      case "close": return $("#dlg").close();
+      case "tab": S.tab = id; ls.set("deseo_tab_" + S.fid, id); return renderHome();
+      case "new-wish": return openWishDialog(null);
+      case "edit-wish": return openWishDialog(S.wishes.find((w) => w.id === id));
+      case "del-wish": {
+        const w = S.wishes.find((x) => x.id === $("#dlg form").dataset.id);
+        if (!w || !confirm(`Slet "${w.title}"?`)) return;
+        await attempt(async () => { await q(sb.from("wishes").delete().eq("id", w.id)); $("#dlg").close(); await refresh(); });
+        return;
+      }
+      case "fav": {
+        const w = S.wishes.find((x) => x.id === id);
+        return setClaim(async () => { await q(sb.from("wishes").update({ is_favorite: !w.is_favorite }).eq("id", id).select("id")); });
+      }
+      case "claim": return setClaim(() => q(sb.from("claims").insert({ wish_id: id, status: "reserved" })));
+      case "bought": return setClaim(() => q(sb.from("claims").update({ status: "bought" }).eq("wish_id", id).select("wish_id")));
+      case "unclaim": return setClaim(() => q(sb.from("claims").delete().eq("wish_id", id)));
+      case "copy":
+        try { await navigator.clipboard.writeText(el.dataset.text); toast("Kopieret ✓"); }
+        catch { prompt("Kopiér herfra:", el.dataset.text); }
+        return;
+      case "share": try { await navigator.share({ url: el.dataset.text, title: "Deseo" }); } catch {} return;
+      case "invite": {
+        const p = personById(id);
+        const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: id })));
+        if (token) showLink(id === S.me.person_id ? "Gendannelseslink" : "Invitationslink", token, id === S.me.person_id ? "dig" : p.name);
+        return;
+      }
+      case "admin-invite": {
+        const token = await attempt(() => q(sb.rpc("admin_create_invite", { p_person_id: id })));
+        if (token) showLink("Nyt magisk link", token, el.dataset.name);
+        return;
+      }
+      case "del-person":
+        if (!confirm(`Fjern ${el.dataset.name}? Alle deres ønsker og reservationer slettes også.`)) return;
+        return setClaim(() => q(sb.from("people").delete().eq("id", id)));
+      case "del-event": return setClaim(() => q(sb.from("events").delete().eq("id", id)));
+      case "delete-family": {
+        const name = prompt(`Skriv familiens navn (${S.family.name}) for at slette ALT. Det kan ikke fortrydes.`);
+        if (name === null) return;
+        if (name.trim() !== S.family.name) return toast("Navnet passede ikke. Intet er slettet.", true);
+        await attempt(async () => { await q(sb.rpc("delete_family", { p_family_id: S.fid })); ls.set("deseo_fid", ""); location.hash = "#/"; await route(); });
+        return;
+      }
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.change === "family") { ls.set("deseo_fid", t.value); S.fid = t.value; S.tab = null; route(); }
+    if (t.dataset.change === "event") { ls.set("deseo_ev_" + S.fid, t.value); const b = $("#countdown"); if (b) { b.dataset.sig = ""; paintCountdown(); } }
+  });
+
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-form]");
+    if (!f) return;
+    e.preventDefault();
+    const err = f.querySelector("[data-err]");
+    const fail = (m) => { if (err) err.textContent = m; };
+    if (err) err.textContent = "";
+    const kind = f.dataset.form;
+    try {
+      if (kind === "create-family") {
+        const fid = await q(sb.rpc("create_family", { p_family_name: f.family.value, p_my_name: f.me.value }));
+        ls.set("deseo_fid", fid);
+        return route();
+      }
+      if (kind === "paste-link") {
+        const raw = f.link.value.trim();
+        const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
+        if (!m) return fail("Det ligner ikke et link fra Deseo.");
+        location.hash = "#/join/" + encodeURIComponent(m[1]);
+        return;
+      }
+      if (kind === "wish") return saveWish(f);
+      if (kind === "add-person") {
+        const p = await q(sb.from("people").insert({ family_id: S.fid, name: f.name.value.trim(), kind: f.kind.value, birthday: f.birthday.value || null }).select("id").single());
+        if (f.birthday.value && f.kind.value !== "guest") {
+          await sb.from("events").insert({ family_id: S.fid, name: `Fødselsdag – ${f.name.value.trim()}`, kind: "birthday", event_date: f.birthday.value, person_id: p.id, recurring: true });
+        }
+        await loadFamily(); return renderSettings();
+      }
+      if (kind === "add-event") {
+        await q(sb.from("events").insert({ family_id: S.fid, name: f.name.value.trim(), kind: "custom", event_date: f.date.value, recurring: f.rec.checked }));
+        await loadFamily(); return renderSettings();
+      }
+      if (kind === "rename-family") {
+        await q(sb.from("families").update({ name: f.name.value.trim() }).eq("id", S.fid).select("id"));
+        await loadFamily(); toast("Gemt ✓"); return renderSettings();
+      }
+      if (kind === "admin-find") {
+        const rows = await q(sb.rpc("admin_find", { p_query: f.q.value }));
+        $("#admin-results").innerHTML = rows.length ? rows.map((r) =>
+          `<div class="prow"><div class="who"><b>${esc(r.person_name)}</b><div class="sub">${esc(r.family_name)} · ${KIND[r.kind]}${r.is_owner ? " · ejer" : ""}${r.kind === "child" ? "" : r.claimed ? " · har enhed" : " · ingen enhed"}</div></div>
+           <div class="acts">${r.kind !== "child" ? `<button class="btn small" data-act="admin-invite" data-id="${r.person_id}" data-name="${esc(r.person_name)}">Nyt magisk link</button>` : ""}</div></div>`).join("")
+          : '<p class="hint">Ingen fundet.</p>';
+      }
+    } catch (e2) { fail(nice(e2)); }
+  });
+
+  boot();
+})();

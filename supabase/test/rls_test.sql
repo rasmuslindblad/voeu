@@ -1,0 +1,176 @@
+-- KUN TIL LOKAL TEST. Kører som fire "enheder" mod schema.sql og tjekker reglerne.
+\set ON_ERROR_STOP on
+\set QUIET on
+set client_min_messages = notice;
+
+-- Faste bruger-id'er (anonyme enheder)
+\set maria   '''11111111-1111-1111-1111-111111111111'''
+\set rasmus  '''22222222-2222-2222-2222-222222222222'''
+\set mormor  '''33333333-3333-3333-3333-333333333333'''
+\set fremmed '''44444444-4444-4444-4444-444444444444'''
+
+-- Log ind som en enhed: nulstil rolle, sæt bruger, skift til 'authenticated'
+create or replace function test.login(u uuid) returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', u::text, false);
+  set role authenticated;
+end $$;
+create or replace function test.logout() returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', false);
+  set role anon;
+end $$;
+
+\echo '--- 1. Opsætning: Maria opretter familie, tilføjer personer og inviterer ---'
+select test.login(:maria);
+select public.create_family('Familien', 'Maria') as fid \gset
+select test.eq('familie oprettet', (select count(*) from public.families), 1::bigint);
+select test.eq('jul oprettet automatisk', (select count(*) from public.events where kind = 'christmas'), 1::bigint);
+
+insert into public.people (family_id, name, kind) values (:'fid', 'Rasmus', 'adult')  returning id as p_rasmus \gset
+insert into public.people (family_id, name, kind) values (:'fid', 'Vincent', 'child') returning id as p_vincent \gset
+insert into public.people (family_id, name, kind) values (:'fid', 'Mormor', 'guest')  returning id as p_mormor \gset
+select id as p_maria from public.people where name = 'Maria' \gset
+
+select test.fails('kan ikke invitere et barn', format('select public.create_invite(%L)', :'p_vincent'));
+select public.create_invite(:'p_rasmus') as tok_rasmus \gset
+select public.create_invite(:'p_mormor') as tok_mormor \gset
+
+select test.login(:rasmus);
+select test.fails('forkert link afvises', $$select public.claim_invite('forkert')$$);
+select public.claim_invite(:'tok_rasmus');
+select test.fails('link virker kun én gang', format('select public.claim_invite(%L)', :'tok_rasmus'));
+select test.login(:mormor);
+select public.claim_invite(:'tok_mormor');
+select test.eq('Mormor er gæst i familien', (select kind from public.my_memberships()), 'guest'::text);
+
+\echo '--- 2. Ønsker: voksne må, gæster må ikke ---'
+select test.login(:maria);
+insert into public.wishes (family_id, title, price) values (:'fid', 'Hot Wheels', 199)  returning id as w_vincent \gset
+insert into public.wishes (family_id, title, price) values (:'fid', 'Kaffemaskine', 1999) returning id as w_maria \gset
+insert into public.wishes (family_id, title) values (:'fid', 'Lampe (fælles)')          returning id as w_fael \gset
+insert into public.wish_people values (:'w_vincent', :'p_vincent');
+insert into public.wish_people values (:'w_maria',   :'p_maria');
+insert into public.wish_people values (:'w_fael',    :'p_maria'), (:'w_fael', :'p_rasmus');
+select test.fails('kan ikke gøre gæst til modtager', format('insert into public.wish_people values (%L, %L)', :'w_vincent', :'p_mormor'));
+
+select test.login(:mormor);
+select test.eq('gæst ser alle 3 ønsker', (select count(*) from public.wishes), 3::bigint);
+select test.fails('gæst kan ikke oprette ønske', format('insert into public.wishes (family_id, title) values (%L, %L)', :'fid', 'x'));
+select test.eq('gæst kan ikke ændre ønske', test.affected(format('update public.wishes set title = %L where id = %L', 'hacket', :'w_vincent')), 0::bigint);
+select test.eq('gæst kan ikke slette ønske', test.affected(format('delete from public.wishes where id = %L', :'w_vincent')), 0::bigint);
+
+\echo '--- 3. Fremmed ser intet ---'
+select test.login(:fremmed);
+select public.create_family('Anden familie', 'Fremmed') as fid2 \gset
+reset role;
+select id as p_fremmed from public.people where family_id = :'fid2' \gset
+select test.login(:fremmed);
+select test.eq('fremmed ser kun egen familie', (select count(*) from public.families), 1::bigint);
+select test.eq('fremmed ser ingen ønsker', (select count(*) from public.wishes), 0::bigint);
+select test.eq('fremmed ser ingen personer fra andre', (select count(*) from public.people where family_id = :'fid'), 0::bigint);
+select test.eq('fremmed ser ingen status', (select count(*) from public.claims), 0::bigint);
+select test.fails('fremmed kan ikke reservere i andres familie', format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_vincent', 'reserved'));
+select test.fails('fremmed kan ikke oprette ønske hos andre', format('insert into public.wishes (family_id, title) values (%L, %L)', :'fid', 'x'));
+select test.fails('fremmed kan ikke lave invitation til andres person', format('select public.create_invite(%L)', :'p_mormor'));
+select test.fails('fremmed kan ikke slette andres familie', format('select public.delete_family(%L)', :'fid'));
+
+select test.logout();
+select test.fails('ikke-logget ind: ingen adgang til ønsker', 'select * from public.wishes');
+select test.fails('ikke-logget ind: kan ikke oprette familie', $$select public.create_family('x','y')$$);
+
+\echo '--- 4. Status: skjult for modtageren ---'
+select test.login(:mormor);
+insert into public.claims (wish_id, status) values (:'w_vincent', 'reserved');
+insert into public.claims (wish_id, status) values (:'w_maria',   'reserved');
+insert into public.claims (wish_id, status) values (:'w_fael',    'reserved');
+select test.eq('Mormor ser sine 3 reservationer', (select count(*) from public.claims), 3::bigint);
+select test.eq('"hvem" sættes af databasen (Mormor)', (select by_person_id from public.claims where wish_id = :'w_vincent'), :'p_mormor'::uuid);
+select test.fails('kan ikke forfalske hvem der reserverer', format('insert into public.claims (wish_id, status, by_person_id) values (%L, %L, %L)', :'w_vincent', 'reserved', :'p_maria'));
+
+select test.login(:maria);
+select test.eq('Maria ser KUN status på Vincents ønske (ikke egne eller fælles)', (select count(*) from public.claims), 1::bigint);
+select test.eq('...og det er Vincents', (select wish_id from public.claims), :'w_vincent'::uuid);
+select test.eq('Maria kan ikke ændre status på sit eget ønske', test.affected(format('update public.claims set status = %L where wish_id = %L', 'bought', :'w_maria')), 0::bigint);
+select test.eq('Maria kan ikke slette status på sit eget ønske', test.affected(format('delete from public.claims where wish_id = %L', :'w_maria')), 0::bigint);
+select test.fails('Maria kan ikke selv reservere sit eget ønske', format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_maria', 'reserved'));
+
+select test.login(:rasmus);
+select test.eq('Rasmus ser status på Vincents og Marias ønske, men ikke det fælles', (select count(*) from public.claims), 2::bigint);
+select test.eq('Rasmus kan ikke se status på det fælles ønske', (select count(*) from public.claims where wish_id = :'w_fael'), 0::bigint);
+
+\echo '--- 5. Markér købt: voksen på barns liste ---'
+select test.eq('forælder (ikke modtager) markerer købt på barnets ønske', test.affected(format('update public.claims set status = %L where wish_id = %L', 'bought', :'w_vincent')), 1::bigint);
+select test.eq('status er nu købt', (select status from public.claims where wish_id = :'w_vincent'), 'bought'::text);
+select test.eq('oprindelig reserverer bevares', (select by_person_id from public.claims where wish_id = :'w_vincent'), :'p_mormor'::uuid);
+
+select test.login(:mormor);
+select test.eq('gæst kan fortryde egen reservation', test.affected(format('delete from public.claims where wish_id = %L', :'w_maria')), 1::bigint);
+select test.login(:rasmus);
+insert into public.claims (wish_id, status) values (:'w_maria', 'reserved');
+select test.login(:mormor);
+select test.eq('gæst kan ikke ændre andres reservation', test.affected(format('update public.claims set status = %L where wish_id = %L', 'bought', :'w_maria')), 0::bigint);
+select test.eq('gæst kan ikke slette andres reservation', test.affected(format('delete from public.claims where wish_id = %L', :'w_maria')), 0::bigint);
+select test.fails('to kan ikke reservere samme ønske', format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_vincent', 'reserved'));
+
+\echo '--- 6. Skjulte kolonner og rettigheder ---'
+select test.login(:maria);
+select test.fails('user_id kan ikke læses', 'select user_id from public.people');
+select test.fails('invite_hash kan ikke læses', 'select invite_hash from public.people');
+select test.fails('kan ikke sætte user_id', format('update public.people set user_id = %L where id = %L', :maria, :'p_vincent'));
+select test.fails('kan ikke flytte ønske til anden familie', format('update public.wishes set family_id = %L where id = %L', :'fid2', :'w_maria'));
+select test.fails('kan ikke ændre created_by', format('update public.wishes set created_by = %L where id = %L', :rasmus, :'w_maria'));
+select test.fails('kan ikke gøre sig selv til ejer', format('update public.people set is_owner = true where id = %L', :'p_rasmus'));
+select test.fails('created_by på familie kan ikke læses', 'select created_by from public.families');
+select test.eq('kan læse person-kolonner der er tilladt', (select count(*) from public.people where family_id = :'fid'), 4::bigint);
+
+select test.login(:rasmus);
+select test.fails('voksen (ikke ejer) kan ikke invitere', format('select public.create_invite(%L)', :'p_mormor'));
+select test.fails('voksen (ikke ejer) kan ikke tilføje voksen', format('insert into public.people (family_id, name, kind) values (%L, %L, %L)', :'fid', 'Ny', 'adult'));
+select test.eq('voksen kan tilføje barn', test.affected(format('insert into public.people (family_id, name, kind) values (%L, %L, %L)', :'fid', 'Charlie', 'child')), 1::bigint);
+select test.eq('voksen kan ikke slette personer', test.affected(format('delete from public.people where id = %L', :'p_vincent')), 0::bigint);
+select test.fails('kan ikke fastgøre person fra anden familie til ønske', format('insert into public.wish_people values (%L, %L)', :'w_maria', :'p_fremmed'));
+
+\echo '--- 7. Gendannelse efter tabt telefon ---'
+select test.login(:maria);
+select public.create_invite(:'p_maria') as tok_gen \gset
+select test.login('55555555-5555-5555-5555-555555555555');
+select public.claim_invite(:'tok_gen');
+select test.eq('ny enhed er nu Maria', (select person_name from public.my_memberships()), 'Maria'::text);
+select test.login(:maria);
+select test.eq('gammel enhed har mistet adgangen', (select count(*) from public.my_memberships()), 0::bigint);
+select test.eq('gammel enhed ser ikke længere ønsker', (select count(*) from public.wishes), 0::bigint);
+
+\echo '--- 7b. Super admin ---'
+reset role;
+insert into public.platform_admins (user_id, note) values ('66666666-6666-6666-6666-666666666666', 'Support');
+select test.login(:rasmus);
+select test.fails('almindelig bruger kan ikke bruge admin_find', $$select * from public.admin_find('Maria')$$);
+select test.fails('almindelig bruger kan ikke bruge admin_create_invite', format('select public.admin_create_invite(%L)', :'p_mormor'));
+select test.eq('almindelig bruger er ikke super admin', public.is_platform_admin(), false);
+select test.fails('almindelig bruger kan ikke læse platform_admins', 'select * from public.platform_admins');
+select test.fails('almindelig bruger kan ikke læse audit_log', 'select * from public.audit_log');
+select test.login('66666666-6666-6666-6666-666666666666');
+select test.eq('super admin genkendes', public.is_platform_admin(), true);
+select test.eq('super admin kan søge', (select count(*) from public.admin_find('Mormor')) >= 1, true);
+select test.fails('søgning kræver mindst 2 tegn', $$select * from public.admin_find('M')$$);
+select public.admin_create_invite(:'p_mormor') as tok_admin \gset
+select test.fails('admin kan ikke lave link til barn', format('select public.admin_create_invite(%L)', :'p_vincent'));
+select test.login('77777777-7777-7777-7777-777777777777');
+select public.claim_invite(:'tok_admin');
+select test.eq('ny enhed er Mormor via admin-link', (select person_name from public.my_memberships()), 'Mormor'::text);
+select test.login(:mormor);
+select test.eq('Mormors gamle enhed har mistet adgangen', (select count(*) from public.my_memberships()), 0::bigint);
+reset role;
+select test.eq('lykkede admin-handlinger er logget (søgning + link)', (select count(*) from public.audit_log where action in ('admin_find', 'admin_create_invite')), 2::bigint);
+
+\echo '--- 8. Sletning (GDPR) ---'
+select test.login('55555555-5555-5555-5555-555555555555');
+select public.delete_family(:'fid');
+reset role;
+select test.eq('alt er slettet', (select count(*) from public.wishes where family_id = :'fid') + (select count(*) from public.people where family_id = :'fid') + (select count(*) from public.claims), 0::bigint);
+
+\echo ''
+\echo 'ALLE TESTS BESTÅET'

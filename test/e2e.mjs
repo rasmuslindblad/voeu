@@ -1,0 +1,212 @@
+// KUN TIL TEST. Ende-til-ende: flere "enheder" bruger appen i en rigtig browser mod lokal Postgres.
+// Forudsætter test/server.mjs kører (se test/run-e2e.sh).
+import { execFileSync } from "node:child_process";
+import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+
+const BASE = process.env.BASE || "http://localhost:8765";
+const DB = process.env.PGDATABASE || "deseo_e2e";
+let fails = 0, passes = 0;
+const check = (label, ok, extra = "") => { ok ? passes++ : fails++; console.log((ok ? "PASS  " : "FAIL  ") + label + (ok ? "" : "   <- " + extra)); };
+const sql = (q) => execFileSync("su", ["postgres", "-c", `psql -d ${DB} -tA -c "${q.replace(/"/g, '\\"')}"`], { encoding: "utf8" }).trim();
+
+const browser = await chromium.launch();
+async function device(name) {
+  const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => { fails++; console.log(`FAIL  JS-fejl på ${name}: ${e.message}`); });
+  page.on("dialog", (d) => d.accept(d.defaultValue()));
+  page.on("console", (m) => { if (/Content Security Policy|violates/i.test(m.text())) { fails++; console.log(`FAIL  CSP-brud på ${name}: ${m.text().slice(0, 160)}`); } });
+  return { ctx, page, name };
+}
+const txt = async (page, sel) => (await page.locator(sel).first().textContent().catch(() => "")) || "";
+const has = async (page, text, scope = "body") => (await page.locator(scope).first().innerText()).includes(text);
+const tabs = (page) => page.locator(".tab").allInnerTexts().then((a) => a.map((t) => t.replace(/\d+$/, "").trim()));
+const home = async (page) => { await page.evaluate(() => { location.hash = "#/"; }); await page.waitForSelector(".tabs"); };
+const SHOTS = process.env.SHOTS || "";
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }); };
+const rowOf = (page, title) => page.locator(".wish").filter({ hasText: title });
+
+/* ---------------- Maria opretter familien ---------------- */
+const A = await device("Maria");
+await A.page.goto(BASE);
+await A.page.waitForSelector("form[data-form=create-family]");
+check("første besøg viser velkomst uden login", await has(A.page, "Velkommen"));
+await shot(A.page, "1-velkomst");
+await A.page.fill("[name=family]", "Familien Hansen");
+await A.page.fill("[name=me]", "Maria");
+await A.page.click("form[data-form=create-family] button[type=submit]");
+await A.page.waitForSelector(".tabs");
+check("familie oprettet, Maria har sin fane", (await tabs(A.page)).join() === "Maria", (await tabs(A.page)).join());
+await A.page.waitForSelector("#countdown .cd");
+check("nedtælling til Jul vises (4 enheder)", (await A.page.locator("#countdown .cd").count()) === 4);
+const nums = await A.page.locator("#countdown .n").allInnerTexts();
+check("nedtællingen viser rigtige tal (ikke NaN)", nums.length === 4 && nums.every((n) => /^\d+$/.test(n.trim())) && Number(nums[0]) <= 366, nums.join(","));
+check("nedtællingen hedder Jul", (await txt(A.page, ".cd-cap")).includes("Jul"));
+
+// Indstillinger: tilføj personer
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("form[data-form=add-person]");
+const addPerson = async (name, kind, birthday) => {
+  const f = A.page.locator("form[data-form=add-person]");
+  await f.locator("[name=name]").fill(name);
+  await f.locator("[name=kind]").selectOption(kind);
+  if (birthday) await f.locator("[name=birthday]").fill(birthday);
+  await f.locator("button[type=submit]").click();
+  await A.page.waitForFunction((n) => document.querySelector(".page").innerText.includes(n), name);
+};
+await addPerson("Vincent", "child", "2017-03-15");
+await addPerson("Mormor", "guest");
+await addPerson("Rasmus", "adult");
+await shot(A.page, "4-indstillinger");
+check("personer tilføjet", (await A.page.locator(".page").first().innerText()).includes("Vincent") && (await has(A.page, "Mormor", ".page")) && (await has(A.page, "Rasmus", ".page")));
+check("fødselsdag blev til anledning automatisk", await has(A.page, "Fødselsdag – Vincent", ".page"));
+check("barn har ingen invitér-knap", (await A.page.locator(".prow", { hasText: "Vincent" }).locator("[data-act=invite]").count()) === 0);
+
+const invite = async (name) => {
+  await A.page.locator(".prow", { hasText: name }).locator("[data-act=invite]").click();
+  await A.page.waitForSelector("#linkbox");
+  const link = (await txt(A.page, "#linkbox")).trim();
+  await A.page.click("[data-act=close]");
+  return link;
+};
+const linkMormor = await invite("Mormor");
+const linkRasmus = await invite("Rasmus");
+check("invitationslinks oprettet", /#\/join\/[0-9a-f]{64}$/.test(linkMormor) && /#\/join\/[0-9a-f]{64}$/.test(linkRasmus), linkMormor);
+
+// Ønsker
+await A.page.click("[data-act=home]");
+await A.page.waitForSelector(".tabs");
+const addWish = async (tab, fields, who = []) => {
+  await A.page.locator(".tab", { hasText: tab }).click();
+  await A.page.click("[data-act=new-wish]");
+  await A.page.waitForSelector("form[data-form=wish]");
+  const f = A.page.locator("form[data-form=wish]");
+  for (const [k, v] of Object.entries(fields)) { if (k === "fav") { if (v) await f.locator("[name=fav]").check(); } else await f.locator(`[name=${k}]`).fill(String(v)); }
+  for (const w of who) await f.locator("[name=who]").evaluateAll((els, name) => els.find((e) => e.parentElement.innerText.includes(name)).click(), w);
+  await f.locator("button[type=submit]").click();
+  await A.page.waitForSelector("form[data-form=wish]", { state: "hidden" });
+};
+await addWish("Vincent", { title: "Hot Wheels baner" });
+await addWish("Vincent", { title: "LEGO bil", price: 599, fav: true, url: "https://example.com/lego" });
+await addWish("Maria", { title: "Kaffemaskine", price: 1999 });
+await addWish("Maria", { title: "Lampe (fælles)" }, ["Rasmus"]);
+await A.page.locator(".tab", { hasText: "Vincent" }).click();
+const order = await A.page.locator(".wtitle").allInnerTexts();
+await shot(A.page, "2-forside-voksen");
+check("favorit ligger øverst", order[0].startsWith("LEGO bil"), order.join(" | "));
+check("pris vises i hele kroner", (await txt(A.page, ".wmeta .price")).trim() === "599 kr.");
+check("hele rækken er et link, der åbner i ny fane", (await A.page.locator("a.main").first().getAttribute("target")) === "_blank");
+await A.page.locator(".tab", { hasText: "Maria" }).click();
+check("tusindtalspunktum i pris (1.999 kr.)", await has(A.page, "1.999 kr.", ".wishes"));
+check("fælles ønske viser mærke", await has(A.page, "Fælles med Rasmus", ".wishes"));
+
+// Autoudfyld fra link
+await A.page.click("[data-act=new-wish]");
+await A.page.fill("form[data-form=wish] [name=url]", "https://example.com/produkt");
+await A.page.press("form[data-form=wish] [name=url]", "Tab");
+await A.page.waitForFunction(() => document.querySelector("form[data-form=wish] [name=title]").value === "Hentet titel");
+check("titel og pris udfyldes fra link", (await A.page.inputValue("form[data-form=wish] [name=price]")) === "249");
+await A.page.click("[data-act=close]");
+
+/* ---------------- Mormor (gæst) ---------------- */
+const B = await device("Mormor");
+await B.page.goto(linkMormor);
+await B.page.waitForSelector(".tabs");
+check("gæst kommer ind via linket uden login", true);
+check("gæst har ingen egen liste (faner: Maria, Rasmus, Vincent)", (await tabs(B.page)).join() === "Maria,Rasmus,Vincent", (await tabs(B.page)).join());
+check("gæst kan ikke oprette ønsker", (await B.page.locator("[data-act=new-wish]").count()) === 0);
+check("gæst kan ikke redigere eller stjernemarkere", (await B.page.locator(".tool").count()) === 0);
+await B.page.locator(".tab", { hasText: "Vincent" }).click();
+await rowOf(B.page, "LEGO bil").locator("[data-act=claim]").click();
+await B.page.waitForFunction(() => document.body.innerText.includes("Reserveret af Mormor"));
+check("gæst kan reservere", true);
+check("reserverer ser 'Markér købt' og 'fortryd'", (await rowOf(B.page, "LEGO bil").locator("[data-act=bought]").count()) === 1 && (await rowOf(B.page, "LEGO bil").locator("[data-act=unclaim]").count()) === 1);
+await B.page.locator(".tab", { hasText: "Maria" }).click();
+await rowOf(B.page, "Kaffemaskine").locator("[data-act=claim]").click();
+await rowOf(B.page, "Lampe").locator("[data-act=claim]").click();
+await B.page.waitForFunction(() => (document.body.innerText.match(/Reserveret af Mormor/g) || []).length === 2);
+await B.page.locator(".tab", { hasText: "Vincent" }).click();
+await shot(B.page, "3-forside-gaest");
+await B.page.click("[data-act=settings]");
+await B.page.waitForSelector(".page");
+check("gæst ser ingen 'tilføj person' i indstillinger", (await B.page.locator("form[data-form=add-person]").count()) === 0);
+check("gæst ser ingen invitér-knapper", (await B.page.locator("[data-act=invite]").count()) === 0);
+
+/* ---------------- Skjult status ---------------- */
+await A.page.goto(BASE);
+await A.page.waitForSelector(".tabs");
+check("Maria åbner på sin egen fane", (await txt(A.page, ".tab[aria-selected=true]")).startsWith("Maria"));
+await shot(A.page, "5-egen-liste-skjult");
+check("Maria får besked om overraskelse på egen liste", await A.page.locator(".note").isVisible());
+const mariaText = await A.page.locator(".wishes").innerText();
+check("Maria ser IKKE reservationer på egne ønsker", !/Reserveret|Købt|Jeg køber/.test(mariaText), mariaText.replace(/\n/g, " "));
+check("...heller ikke på det fælles ønske", (await rowOf(A.page, "Lampe").locator("[data-act=claim]").count()) === 0);
+await A.page.locator(".tab", { hasText: "Vincent" }).click();
+check("Maria ser Mormors reservation på Vincents ønske", (await rowOf(A.page, "LEGO bil").innerText()).includes("Reserveret af Mormor"));
+await rowOf(A.page, "LEGO bil").locator("[data-act=bought]").click();
+await A.page.waitForFunction(() => document.body.innerText.includes("Købt af Mormor"));
+check("forælder kan markere købt på barnets liste", true);
+check("købt ønske rykker nederst", (await A.page.locator(".wtitle").allInnerTexts()).at(-1).startsWith("LEGO bil"));
+
+/* ---------------- Rasmus (voksen) ---------------- */
+const C = await device("Rasmus");
+await C.page.goto(linkRasmus);
+await C.page.waitForSelector(".tabs");
+check("Rasmus kommer ind som voksen", (await C.page.locator("[data-act=new-wish]").count()) === 1);
+check("Rasmus åbner på sin egen fane", (await txt(C.page, ".tab[aria-selected=true]")).startsWith("Rasmus"));
+check("Rasmus ser IKKE status på det fælles ønske", (await rowOf(C.page, "Lampe").locator("[data-act=claim]").count()) === 0 && !(await rowOf(C.page, "Lampe").innerText()).includes("Reserveret"));
+await C.page.locator(".tab", { hasText: "Maria" }).click();
+check("Rasmus SER status på Marias ønske (han er ikke modtager)", (await rowOf(C.page, "Kaffemaskine").innerText()).includes("Reserveret af Mormor"));
+check("voksen kan stjernemarkere", (await C.page.locator(".tool.star").count()) >= 1);
+await rowOf(C.page, "Kaffemaskine").locator(".tool.star").click();
+await C.page.waitForFunction(() => document.querySelector(".toptag"));
+check("favorit-mærke vises", (await C.page.locator(".toptag").count()) === 1);
+
+/* ---------------- Linkets egenskaber ---------------- */
+const D = await device("Fremmed");
+await D.page.goto(linkMormor);
+await D.page.waitForFunction(() => document.body.innerText.includes("Linket virker ikke"));
+check("linket virker kun én gang", await has(D.page, "ugyldigt eller udløbet"));
+await D.page.goto(BASE + "/#/admin");
+await D.page.waitForFunction(() => document.body.innerText.includes("Ingen adgang") || document.body.innerText.includes("Velkommen"));
+check("almindelig bruger har ikke adgang til support", await has(D.page, "Ingen adgang") || await has(D.page, "Velkommen"));
+
+/* ---------------- Super admin ---------------- */
+const E = await device("Super admin");
+await E.page.goto(BASE);
+await E.page.waitForSelector("form[data-form=create-family]");
+const adminUid = await E.page.evaluate(() => localStorage.getItem("shim_uid"));
+sql(`insert into public.platform_admins (user_id, note) values ('${adminUid}', 'test')`);
+await E.page.goto(BASE + "/#/admin");
+await E.page.waitForSelector("form[data-form=admin-find]");
+check("super admin får supportsiden", await has(E.page, "Support"));
+await E.page.fill("form[data-form=admin-find] [name=q]", "Mormor");
+await E.page.click("form[data-form=admin-find] button[type=submit]");
+await E.page.waitForSelector("[data-act=admin-invite]");
+check("super admin finder personen", await has(E.page, "Familien Hansen", "#admin-results"));
+await E.page.click("[data-act=admin-invite]");
+await E.page.waitForSelector("#linkbox");
+const adminLink = (await txt(E.page, "#linkbox")).trim();
+check("super admin får et NYT link (ikke det gamle)", adminLink !== linkMormor && /#\/join\//.test(adminLink));
+const F = await device("Mormors nye telefon");
+await F.page.goto(adminLink);
+await F.page.waitForSelector(".tabs");
+check("nyt link flytter Mormor til den nye enhed", (await tabs(F.page)).join() === "Maria,Rasmus,Vincent");
+await B.page.goto(BASE);
+await B.page.waitForSelector("form[data-form=create-family]");
+check("Mormors gamle telefon har mistet adgangen", true);
+check("handlinger er logget (søgning + link)", sql("select count(*) from public.audit_log") === "2", sql("select count(*) from public.audit_log"));
+check("gamle link kan ikke findes frem (kun hash gemmes)", sql(`select count(*) from public.people where invite_hash like '%${linkMormor.split("/").pop().slice(0, 12)}%'`) === "0");
+
+/* ---------------- Sletning ---------------- */
+A.page.removeAllListeners("dialog");
+A.page.on("dialog", (d) => d.accept("Familien Hansen"));
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-act=delete-family]");
+await A.page.click("[data-act=delete-family]");
+await A.page.waitForSelector("form[data-form=create-family]");
+check("ejeren kan slette familien og alle data", sql("select (select count(*) from public.wishes) + (select count(*) from public.people) + (select count(*) from public.families)") === "0");
+
+await browser.close();
+console.log(`\n${passes} bestået, ${fails} fejlet`);
+process.exit(fails ? 1 : 0);

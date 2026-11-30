@@ -1,0 +1,1 @@
+{ "name": "deseo-test", "private": true, "type": "module", "devDependencies": { "pg": "^8.13.0" } }

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Kører reglerne mod en tom, lokal Postgres. Kræver psql og en kørende server.
+# Brug:  PGUSER=postgres ./run-tests.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+DB=${DB:-deseo_test}
+psql -v ON_ERROR_STOP=1 -q -d postgres -c "drop database if exists $DB" -c "create database $DB"
+psql -v ON_ERROR_STOP=1 -q -d $DB -f stub.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../001_schema.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../002_platform_admin.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f rls_test.sql 2>&1
