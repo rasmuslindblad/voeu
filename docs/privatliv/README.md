@@ -13,13 +13,14 @@ Dette er de interne dokumenter, der hører til Voeus privatlivspolitik (`public/
 | [konsekvensanalyse.md](konsekvensanalyse.md) | Screening: skal der laves en DPIA? |
 
 ## Tjekliste før appen deles med andre familier
-- [x] Navn, kontakt-e-mail og region er udfyldt (ingen postadresse). Resterende gule `[UDFYLD: …]`-felter i `public/privatliv.html` og `public/vilkaar.html`: overførselsgrundlag, sikkerhedskopi-periode, ntfy og juridisk gennemgang. Søg efter `todo` i filerne.
+- [x] Navn, kontakt-e-mail og region er udfyldt (ingen postadresse). Der er ikke flere markerede felter i teksten. Det, der stadig mangler, står i tjeklisten her (juridisk gennemgang, databehandleraftaler, backups).
 - [x] Kontakt-e-mail er angivet (rasmusgregers@gmail.com). Overvej en dedikeret adresse, før appen får mange brugere, da adressen er offentlig.
 - [ ] Indgå/acceptér databehandleraftaler hos Supabase og Netlify (se `databehandlere.md`).
 - [x] Supabase-region bekræftet: EU (Irland) og skrevet i politikken.
 - [ ] Slå begrænsning af anonyme konti (CAPTCHA/rate limits) til i Supabase.
-- [ ] Bestem, om besked om forslag (ntfy) bruges. Slet ellers punktet i politikken.
-- [ ] Lad en jurist gennemgå politik og vilkår (især vilkårenes pkt. 8).
+- [ ] **Backups:** Det gratis Supabase-abonnement tager ikke automatiske sikkerhedskopier. Opgradér til Pro (daglige backups), eller tag manuelle backups, før der kommer rigtige data fra andre familier.
+- [ ] Bestem, om besked om forslag (ntfy) bruges. Punktet i politikken er formuleret betinget ("hvis besked er slået til") og kan stå, uanset om det bruges.
+- [ ] **Juridisk gennemgang af politik og vilkår (især vilkårenes pkt. 8 og afsnit 7 om overførsel til USA) FØR appen deles med andre familier.** Der står ingen markør i selve teksten (rene sider); påmindelsen findes kun her og i `CLAUDE.md`.
 - [ ] Aftal procedurerne i `procedurer.md` (hvem svarer, hvor ofte ryddes der op).
 - [ ] Sæt en påmindelse i kalenderen om årlig oprydning og gennemgang.
 

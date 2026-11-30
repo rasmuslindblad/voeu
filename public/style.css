@@ -219,4 +219,3 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .doc ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .doc a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .doc .iconbtn { text-decoration: none; }
-.todo { background: #fff0a8; color: #5a4300; padding: 0 4px; border-radius: 4px; font-style: normal; }

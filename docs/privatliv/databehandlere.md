@@ -14,7 +14,7 @@ Sidst opdateret: 30. november 2026
 2. **Netlify:** Acceptér DPA'en under kontoens indstillinger/legal. Gem en kopi.
 3. **Overførselsgrundlag:** Bekræft hos hver leverandør, hvilket grundlag de bruger (EU-US Data Privacy Framework og/eller standardkontraktbestemmelser), og ret afsnit 7 i privatlivspolitikken til.
 4. **Underdatabehandlere:** Læs leverandørernes lister over underdatabehandlere og abonnér på opdateringer, hvis de tilbyder det.
-5. **Sikkerhedskopier:** Notér, hvor længe Supabase gemmer backups for jeres plan, og skriv det i politikken (afsnit 8).
+5. **Sikkerhedskopier:** Det gratis Supabase-abonnement tager **ikke** automatiske backups (Pro og derover tager daglige backups; Point-in-Time Recovery kan tilkøbes). Beslut, om du opgraderer til Pro, før der kommer rigtige data fra andre familier, eller tager manuelle backups med Supabase CLI. Ret afsnit 8 i politikken, hvis du skifter abonnement.
 6. **Logfiler:** Notér leverandørernes opbevaringstid for logfiler.
 
 > Ved nye leverandører (fx e-mail, analyse, App Store, push): opdatér denne fil, fortegnelsen og privatlivspolitikken, **før** de tages i brug.

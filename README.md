@@ -54,6 +54,8 @@ Privatlivspolitik (`public/privatliv.html`) og vilkår (`public/vilkaar.html`) v
 
 Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet), *Forlad familien og slet mine data*, rettelse af navn/fødselsdag og sletning af hele familien (ejeren).
 
+> **Før appen deles med andre familier:** få en jurist til at gennemgå privatlivspolitik og vilkår, og tag stilling til backups (Supabase Free tager ikke automatiske sikkerhedskopier). Se `docs/privatliv/README.md` og `CLAUDE.md`.
+
 ## Tests
 
 ```bash
