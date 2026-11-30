@@ -128,12 +128,18 @@
     const fid = S.fid;
     const [fam, people, wishes, claims, events] = await Promise.all([
       q(sb.from("families").select("id,name").eq("id", fid)),
-      q(sb.from("people").select("id,family_id,name,kind,birthday,is_owner,claimed_at,created_at,sees_all,countdown_event_id").eq("family_id", fid)),
+      q(sb.from("people").select("id,family_id,name,kind,is_owner,claimed_at,created_at,sees_all,countdown_event_id").eq("family_id", fid)),
       q(sb.from("wishes").select("id,family_id,title,url,image,price,note,is_favorite,created_at").eq("family_id", fid)),
       q(sb.from("claims").select("wish_id,status,by_person_id,updated_at")),
       q(sb.from("events").select("id,name,kind,event_date,person_id,recurring").eq("family_id", fid)),
     ]);
     S.family = fam[0] || { id: fid, name: "" };
+    // Fødselsdatoer kan kun hentes af voksne (databasen skjuler dem for alle andre)
+    const bday = new Map();
+    if (S.me && S.me.kind === "adult") {
+      try { for (const b of (await q(sb.rpc("get_birthdays", { p_family_id: fid }))) || []) bday.set(b.person_id, b.birthday); } catch {}
+    }
+    for (const p of people) p.birthday = bday.get(p.id) || null;
     S.people = people.sort((a, b) => (a.kind === "adult" ? 0 : 1) - (b.kind === "adult" ? 0 : 1) || a.created_at.localeCompare(b.created_at));
     S.wishes = wishes;
     const ids = S.people.map((p) => p.id);

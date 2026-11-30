@@ -195,7 +195,7 @@ select test.eq('ser kun Vincent, sig selv og den, der reserverede (Mormor)', (se
 select test.eq('ser ikke Maria, Rasmus eller Charlie', (select count(*) from public.people where name in ('Maria', 'Rasmus', 'Charlie')), 0::bigint);
 select test.eq('ser kun reservationer på Vincents ønsker', (select count(*) from public.claims), 1::bigint);
 select test.eq('wish_people afslører ikke Charlie på det fælles ønske', (select count(*) from public.wish_people where person_id = :'p_charlie'), 0::bigint);
-select test.eq('ser jul og Vincents fødselsdag, men ikke Marias', (select string_agg(name, ',' order by name) from public.events), 'Jul,Vincents fødselsdag'::text);
+select test.eq('ser kun jul (personlige anledninger kun hvis de er valgt som nedtælling)', (select string_agg(name, ',' order by name) from public.events), 'Jul'::text);
 select test.eq('kan reservere det fælles ønske på Vincents liste', test.affected(format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_vc', 'reserved')), 1::bigint);
 select test.fails('kan IKKE reservere på Marias liste', format('insert into public.claims (wish_id, status) values (%L, %L)', :'w_maria', 'reserved'));
 select test.eq('ser ikke guest_lists', (select count(*) from public.guest_lists), 0::bigint);
@@ -284,6 +284,35 @@ select public.admin_set_feedback_status(:'fb1', 'laest');
 select test.eq('status kan ændres', (select status from public.admin_list_feedback() where id = :'fb1'), 'laest'::text);
 select test.fails('ugyldig status afvises', format('select public.admin_set_feedback_status(%L, %L)', :'fb1', 'slettet'));
 select test.eq('super admin kan ikke læse tabellen direkte (kun via funktion)', (select count(*) from public.feedback), 0::bigint);
+
+\echo '--- 6e. Gæster låses tættere ---'
+-- Familie-gæst (Mormor) ser kun personer med lister, sig selv og dem, der har reserveret
+select test.login(:mormor);
+select test.eq('familie-gæst ser personer med lister, sig selv og dem der har reserveret', (select string_agg(name, ',' order by name) from public.people), 'Charlie,Maria,Mormor,Onkel Hans,Rasmus,Vincent'::text);
+select test.eq('...men ikke gæster, der intet har reserveret (Tante Lis)', (select count(*) from public.people where name = 'Tante Lis'), 0::bigint);
+select test.eq('familie-gæst ser kun jul som anledning (ingen fødselsdage)', (select string_agg(name, ',' order by name) from public.events), 'Jul'::text);
+
+-- Fødselsdage kan ikke læses direkte af nogen
+select test.login(:maria);
+select test.fails('fødselsdage kan ikke læses direkte (heller ikke af ejeren)', 'select birthday from public.people');
+update public.people set birthday = '2017-03-15' where id = :'p_vincent';
+select test.eq('voksne henter fødselsdage med funktionen', (select birthday::text from public.get_birthdays(:'fid') where person_id = :'p_vincent'), '2017-03-15'::text);
+select test.login(:mormor);
+select test.fails('gæst kan ikke hente fødselsdage', format('select * from public.get_birthdays(%L)', :'fid'));
+select test.login(:fremmed);
+select test.fails('fremmed kan ikke hente andres fødselsdage', format('select * from public.get_birthdays(%L)', :'fid'));
+select test.login(:maria);
+select test.eq('voksne ser alle anledninger', (select count(*) from public.events where family_id = :'fid'), 3::bigint);
+
+-- En fødselsdag valgt som nedtælling bliver synlig for dem, der må se listen
+select id as ev_vb from public.events where name = 'Vincents fødselsdag' and family_id = :'fid' \gset
+update public.people set countdown_event_id = :'ev_vb' where id = :'p_vincent';
+select test.login(:mormor);
+select test.eq('familie-gæst ser nu listens nedtælling (Vincents fødselsdag)', (select string_agg(name, ',' order by name) from public.events), 'Jul,Vincents fødselsdag'::text);
+select test.login('cccccccc-cccc-cccc-cccc-cccccccccccc');
+select test.eq('liste-gæst (Vincent) ser samme, men ikke Marias fødselsdag', (select string_agg(name, ',' order by name) from public.events), 'Jul,Vincents fødselsdag'::text);
+select test.login(:maria);
+update public.people set countdown_event_id = null where id = :'p_vincent';
 
 \echo '--- 7. Gendannelse efter tabt telefon ---'
 select test.login(:maria);

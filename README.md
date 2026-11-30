@@ -30,7 +30,7 @@ Skrifter og Supabase-klienten ligger i repoet (`public/fonts`, `public/vendor`),
 ### 1. Supabase
 1. Opret et projekt (region i EU).
 2. Authentication → Sign In / Providers → slå **Allow anonymous sign-ins** til. Slå også **CAPTCHA/rate limits** til, før appen deles bredt.
-3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql`, `003_guest_link.sql` og `004_share_links_countdown_feedback.sql` (ét ad gangen, i den rækkefølge).
+3. SQL Editor: kør `supabase/001_schema.sql`, derefter `002_platform_admin.sql`, `003_guest_link.sql`, `004_share_links_countdown_feedback.sql` og `005_guest_lockdown.sql` (ét ad gangen, i den rækkefølge).
 4. Advisors → Security Advisor: gennemgå advarsler.
 5. Indsæt *Project URL* og *publishable key* i `public/config.js`. **Aldrig** secret/service_role-nøglen.
 
@@ -52,7 +52,7 @@ Et nyt magisk link gør, at det gamle holder op med at virke. Der gemmes kun et 
 ## Tests
 
 ```bash
-# Databasen og adgangsreglerne (142 kontroller). Kræver psql/Postgres lokalt.
+# Databasen og adgangsreglerne (152 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
 # Hele appen i en rigtig browser mod lokal Postgres (112 kontroller, inkl. CSP).
