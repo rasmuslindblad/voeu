@@ -520,7 +520,7 @@ check("ejeren kan slette familien og alle data", sql("select (select count(*) fr
   await en.page.waitForSelector(".tabs");
   check("engelsk: nedtælling hedder Christmas", (await txt(en.page, ".cd-cap")).includes("Christmas"));
   await en.page.click("[data-act=settings]");
-  await en.page.waitForSelector("select[data-change=lang]");
+  await en.page.waitForSelector("form[data-form=add-person]");
   check("engelsk: indstillinger er oversat", await has(en.page, "Add person"));
   await en.page.selectOption("select[data-change=lang]", "sv");
   await en.page.waitForSelector("text=Inställningar");
@@ -543,8 +543,22 @@ check("ejeren kan slette familien og alle data", sql("select (select count(*) fr
   const xx = await mk("fr-FR");
   await xx.page.goto(BASE);
   await xx.page.waitForSelector("form[data-form=create-family]");
-  check("ukendt browsersprog falder tilbage til dansk", await has(xx.page, "Opret familie"));
+  check("ukendt browsersprog falder tilbage til engelsk", await has(xx.page, "Create family") && (await xx.page.evaluate(() => document.documentElement.lang)) === "en");
+  const pos = await xx.page.locator(".langpos").boundingBox();
+  check("sprogvælgeren sidder i øverste højre hjørne", !!pos && pos.y < 30 && pos.x + pos.width > 380, JSON.stringify(pos));
   await xx.ctx.close();
+
+  // Flere foretrukne sprog: første understøttede vinder (fransk findes ikke, så svensk)
+  const ml = await browser.newContext({ locale: "fr-FR", viewport: { width: 430, height: 900 } });
+  const pm = await ml.newPage();
+  await pm.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["fr-FR", "sv-SE", "en-US"] }));
+  await pm.goto(BASE);
+  await pm.waitForSelector("form[data-form=create-family]");
+  check("første understøttede browsersprog vælges (fr, sv, en giver svensk)", await has(pm, "Skapa familj"));
+  await pm.selectOption("select[data-change=lang]", "da");
+  await pm.waitForSelector("text=Opret familie");
+  check("vælgeren i hjørnet skifter sprog", await has(pm, "Opret familie"));
+  await ml.close();
 }
 
 

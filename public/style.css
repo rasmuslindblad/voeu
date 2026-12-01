@@ -221,11 +221,16 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .doc a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .doc .iconbtn { text-decoration: none; }
 
-/* Sprogvælger */
+/* Sprogvælger: lille 🌐 DA-knap; selve <select> ligger usynligt ovenpå, så telefonens egen vælger åbner */
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-.langrow { display:flex; justify-content:center; margin:18px 0 0; }
-.langsel select { font:inherit; padding:8px 12px; border-radius:10px; border:1px solid var(--line, #d9d4c7); background:var(--card, #fffdf8); color:inherit; }
-
+.langsel { position:relative; display:inline-flex; align-items:center; flex:none; }
+.langface { display:inline-block; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--ink-soft); font-size:.78rem; font-weight:600; letter-spacing:.06em; white-space:nowrap; }
+.langsel:hover .langface, .langsel:focus-within .langface { color:var(--ink); border-color:var(--green); }
+.langsel select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px; }
+.langpos { position:absolute; top:12px; right:14px; z-index:2; }
+.center { position:relative; }
+.pagehead .grow { flex:1; }
+.topacts { align-items:center; }
 /* Introfilm og installér-hjælp */
 .film { margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--bg), var(--bg2)); overflow: hidden; }
 .film-stage { cursor: pointer; min-height: 290px; display: grid; align-items: center; padding: 14px 16px 6px; text-align: center; }
@@ -252,3 +257,5 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 @keyframes filmIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes filmPop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .film-scene, .film-ic, .film-mock, .m-card, .m-chips span, .m-app img { animation: none; } }
+.langrow { display:flex; justify-content:center; margin:18px 0 0; }
+@media (max-width: 480px) { .langpos { top: 24px; right: 28px; } }

@@ -25,8 +25,9 @@
   const detectLang = () => {
     const saved = ls.get("voeu_lang");
     if (LANGS[saved]) return saved;
-    const n = String((navigator.languages && navigator.languages[0]) || navigator.language || "da").slice(0, 2).toLowerCase();
-    return LANGS[n] ? n : "da";
+    const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]).filter(Boolean);
+    for (const l of prefs) { const n = String(l).slice(0, 2).toLowerCase(); if (LANGS[n]) return n; }
+    return "en";
   };
   let LANG = detectLang();
   document.documentElement.lang = LANG;
@@ -50,7 +51,7 @@
   const legalLink = (doc, label) => `<a href="${legalHref(doc)}" target="_blank" rel="noopener">${label}</a>`;
   const termsPrivacy = () => ({ terms: legalLink("vilkaar", T("vilkårene")), privacy: legalLink("privatliv", T("privatlivspolitikken")) });
   // Sprogvælger (vises ved velkomst, gæste-tilmelding og i indstillinger)
-  const langSelect = () => `<label class="langsel"><span class="sr">${esc(T("Sprog"))}</span><select aria-label="Sprog / Language / Språk" data-change="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  const langSelect = () => `<label class="langsel"><span class="langface" aria-hidden="true">🌐 ${LANG.toUpperCase()}</span><select aria-label="Sprog / Language / Språk" data-change="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
   const eventName = (e) => {
     if (e.kind === "christmas" && e.name === "Jul") return T("Jul");
     const p = e.kind === "birthday" && e.person_id && S.people.find((x) => x.id === e.person_id);
@@ -272,7 +273,7 @@
   /* --- Velkomst: opret familie eller brug link --- */
   function renderWelcome() {
     root().innerHTML = `
-      <div class="center"><div class="card panel">
+      <div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">
         <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
         <h1>${T("Velkommen")}</h1>
         <p class="lead">${T("Ønskelister for hele familien. Ingen login, ingen reklamer.")}</p>
@@ -290,7 +291,6 @@
           <p class="err" data-err></p>
           <button class="btn wide" type="submit">${T("Brug linket")}</button>
         </form>
-        <div class="langrow">${langSelect()}</div>
         ${isStandalone() ? "" : `<div class="langrow">${installBtn()}</div>`}
       </div></div>`;
     filmStart();
@@ -305,7 +305,7 @@
       toast(T("Velkommen!"));
       await route();
     } catch (e) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der inviterede dig, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button><div class="langrow">${langSelect()}</div></div></div>`;
+      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der inviterede dig, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
     }
   }
 
@@ -315,7 +315,7 @@
     let info;
     try { info = await q(sb.rpc("guest_link_info", { p_token: token })); }
     catch (e) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der delte det, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button><div class="langrow">${langSelect()}</div></div></div>`;
+      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der delte det, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
       return;
     }
     if (info.already_member) {
@@ -324,7 +324,7 @@
       history.replaceState(null, "", location.pathname + location.search + "#/");
       return route();
     }
-    root().innerHTML = `<div class="center"><div class="card panel">
+    root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">
       <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
       <h1>${T("Hej!")}</h1>
       <p class="lead">${info.scope_name
@@ -336,7 +336,7 @@
         <p class="err" data-err></p>
         <button class="btn primary wide" type="submit">${T("Åbn ønskelisterne")}</button>
         <p class="legal">${T("Du accepterer {terms}. Læs {privacy}.", termsPrivacy())}</p>
-      </form><div class="langrow">${langSelect()}</div></div></div>`;
+      </form></div></div>`;
   }
 
   async function loadGuestLink() {
@@ -368,6 +368,7 @@
         <div class="topbar">
           <span class="brand">Voeu<i>✦</i></span>
           <div class="topacts">
+            ${langSelect()}
             ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="${esc(T("Del ønskelisterne"))}">${SHARE}<span>${T("Del")}</span></button>` : ""}
             <button class="me" data-act="settings" aria-label="${esc(T("Indstillinger for {name}", { name: S.me.person_name }))}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
           </div>
@@ -658,7 +659,7 @@
        <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">${T("Fjern")}</button>` : ""}</div></div>`).join("");
     root().innerHTML = `
       <div class="page">
-        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Indstillinger")}</h1></div>
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Indstillinger")}</h1><span class="grow"></span>${langSelect()}</div>
 
         <section class="card section"><h2>${T("Mig")}</h2>
           <p>${T("Du er {name} i {family} ({role}).", { name: `<b>${esc(S.me.person_name)}</b>`, family: `<b>${esc(S.family.name)}</b>`, role: esc(kindLabel(S.me.kind).toLowerCase() + (owner ? T(", ejer") : "")) })}</p>
@@ -670,7 +671,6 @@
             <p class="err" data-err></p>
             <div><button class="btn" type="submit">${T("Gem")}</button></div>
           </form>
-          <div class="langrow" style="justify-content:flex-start">${langSelect()}</div>
           ${isStandalone() ? "" : `<div>${installBtn()}</div>`}
           <p class="hint">${T("Enheds-id (giv det kun til support, hvis du bliver bedt om det):")}</p>
           <div class="mono">${esc(S.uid)}</div>
