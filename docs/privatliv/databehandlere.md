@@ -6,6 +6,7 @@ Sidst opdateret: 30. november 2026
 |---|---|---|---|---|---|
 | **Supabase, Inc.** | Databehandler: database og anonyme brugerkonti | Alle appens data (se fortegnelse.md) | Projektets region: EU (Irland). Leverandøren er amerikansk | Databehandleraftale (DPA) fra Supabase | [ ] Accepteret/underskrevet · [x] Region bekræftet (EU, Irland) |
 | **Netlify, Inc.** | Databehandler: hosting, serverfunktioner, logfiler | Forespørgsler (IP, tid), indhold der passerer funktionerne | Amerikansk leverandør | DPA fra Netlify | [ ] Accepteret/underskrevet |
+| **Anthropic, PBC** *(valgfri, kun hvis ejeren slår gaveidéer til)* | Databehandler: laver gaveforslag via API | Aldersgruppe, evt. køn, ønsketitler (renset for links, e-mails og lange tal). Aldrig navne, familienavn, links, fødselsdato | Amerikansk leverandør | DPA/kommercielle vilkår fra Anthropic. Tjek opbevaring og træning på API-data | [ ] Accepteret |
 | **ntfy.sh** *(valgfri)* | Underdatabehandler/modtager af beskeder om forslag | Forslagets tekst og familiens navn | Se ntfy.sh's vilkår | Ingen aftale nødvendig, hvis funktionen ikke bruges. Brug ellers et selv-hostet ntfy eller drop funktionen | [ ] Besluttet: bruges / bruges ikke |
 | **GitHub, Inc.** | Kildekode (ingen persondata) | Ingen brugerdata. Må ikke indeholde hemmelige nøgler | n/a | Ikke relevant for persondata | OK |
 

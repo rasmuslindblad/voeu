@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (160 kontroller, inkl. CSP, sprog og introfilm).
+# Hele appen i en rigtig browser mod lokal Postgres (175 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -70,6 +70,9 @@ node test/meta.test.mjs
 
 # Beskeder om nye forslag (16 kontroller)
 node test/notify.test.mjs
+
+# Gaveidéer: login, runder, AI-kald, tilbagegivelse, renset input
+node test/ideas.test.mjs
 
 # Alle tekster findes på engelsk og svensk, med samme pladsholdere
 node test/i18n.test.mjs
@@ -82,6 +85,18 @@ Appen findes på dansk (kildesprog), engelsk og svensk. Sproget følger browsere
 
 ## Introfilm og hjemmeskærm
 Velkomstsiden har øverst en kort, animeret introfilm (5 scener, på brugerens sprog, tryk for næste). Den er bygget i HTML/CSS i `app.js` (`FILM`), så den er oversat, vejer næsten intet og virker med CSP. Knappen "Læg på hjemmeskærmen" findes på velkomstsiden, i filmens sidste scene og under Indstillinger → Mig. På Android/Chrome/Edge åbner den det rigtige installationsvindue; på iPhone (hvor Apple ikke tillader en knap) og andre viser den en trin-for-trin-vejledning. Knappen skjules, når appen allerede kører som installeret app.
+
+## Gaveidéer med AI (valgfri)
+Ejeren slår funktionen til under Indstillinger → Familie (slået fra som standard). Voksne får så knappen *Giv mig idéer til …* på en persons liste: de vælger aldersgruppe (forudfyldt ud fra fødselsdato) og evt. køn og får 6 forslag, som kan lægges ind som ønsker. Højst **10 runder pr. familie pr. kalendermåned** (dansk tid), tælles i databasen (`supabase/007_gift_ideas.sql`, kør efter 001–006).
+
+Netlify-funktionen `netlify/functions/ideas.mjs` kalder Anthropic. Der sendes kun aldersgruppe, evt. køn og ønsketitler (renset for links, e-mails og lange tal), aldrig navne, familienavn, links eller fødselsdato. En runde reserveres i databasen med brugerens egen adgang og gives tilbage, hvis AI-kaldet fejler. Intet gemmes.
+
+**Opsætning (nøglen sættes kun i Netlify, aldrig i koden eller chat):**
+1. Kør `supabase/007_gift_ideas.sql` i Supabase SQL Editor.
+2. Opret en API-nøgle på console.anthropic.com (API keys), læg penge på kontoen og sæt en månedlig udgiftsgrænse.
+3. Netlify → Site configuration → Environment variables → tilføj `ANTHROPIC_API_KEY` (markér som hemmelig/secret) og gem. Valgfrit: `ANTHROPIC_MODEL` (standard `claude-haiku-5-5`).
+4. Deploy igen (Deploys → Trigger deploy), og slå funktionen til i appen.
+Uden nøglen svarer funktionen blot, at idéer ikke er sat op endnu.
 
 ## Kendte begrænsninger og næste skridt
 - **Ejerens tabte telefon:** Ejeren bør gemme et *Gendannelseslink* (Indstillinger). Ellers kræves support.

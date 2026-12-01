@@ -16,6 +16,7 @@ Dette er de interne dokumenter, der hører til Voeus privatlivspolitik (`public/
 - [x] Navn, kontakt-e-mail og region er udfyldt (ingen postadresse). Der er ikke flere markerede felter i teksten. Det, der stadig mangler, står i tjeklisten her (juridisk gennemgang, databehandleraftaler, backups).
 - [x] Kontakt-e-mail er angivet (rasmusgregers@gmail.com). Overvej en dedikeret adresse, før appen får mange brugere, da adressen er offentlig.
 - [ ] Indgå/acceptér databehandleraftaler hos Supabase og Netlify (se `databehandlere.md`).
+- [ ] **Gaveidéer med AI (Anthropic):** Indgå/acceptér databehandleraftale hos Anthropic og tjek deres opbevaring af API-data, før funktionen bruges med andre familiers data. Funktionen er slået fra som standard og sender kun aldersgruppe, evt. køn og ønsketitler (renset for links), ingen navne. Retsgrundlaget (legitim interesse) og børns ønsketitler bør indgå i den juridiske gennemgang.
 - [x] Supabase-region bekræftet: EU (Irland) og skrevet i politikken.
 - [ ] Slå begrænsning af anonyme konti (CAPTCHA/rate limits) til i Supabase.
 - [ ] **Backups:** Det gratis Supabase-abonnement tager ikke automatiske sikkerhedskopier. Opgradér til Pro (daglige backups), eller tag manuelle backups, før der kommer rigtige data fra andre familier.

@@ -164,7 +164,7 @@
   async function loadFamily() {
     const fid = S.fid;
     const [fam, people, wishes, claims, events] = await Promise.all([
-      q(sb.from("families").select("id,name").eq("id", fid)),
+      q(sb.from("families").select("id,name,ideas_enabled").eq("id", fid)).catch(() => q(sb.from("families").select("id,name").eq("id", fid))),  // virker også, før 007 er kørt
       q(sb.from("people").select("id,family_id,name,kind,is_owner,claimed_at,created_at,sees_all,countdown_event_id").eq("family_id", fid)),
       q(sb.from("wishes").select("id,family_id,title,url,image,price,note,is_favorite,created_at").eq("family_id", fid)),
       q(sb.from("claims").select("wish_id,status,by_person_id,updated_at")),
@@ -385,6 +385,7 @@
         ${mine ? `<p class="note">${T("🤫 Her skjules, hvad der er reserveret eller købt, så det kan blive en overraskelse.")}</p>` : ""}
         <ul class="wishes">${wishes.map(wishRow).join("")}</ul>
         ${wishes.length ? "" : `<p class="empty">${cur ? T("Her er endnu ingen ønsker.") : T("Her er ingen personer endnu.")}</p>`}
+        ${isAdult() && cur && S.family.ideas_enabled ? `<button class="ideabtn" data-act="ideas">💡 ${esc(T("Giv mig idéer til {name}", { name: cur.name }))}</button>` : ""}
       </section>
       <div class="foot"><button class="link" data-act="feedback">${T("💡 Forslag til forbedringer")}</button>
         <p class="legal">${legalLink("privatliv", T("Privatliv"))} · ${legalLink("vilkaar", T("Vilkår"))} · <button class="link" data-act="logout">${T("Log ud")}</button></p></div>`;
@@ -503,6 +504,69 @@
   }
 
   /* ---------- Ønske-dialog (voksne) ---------- */
+
+  /* --- Gaveidéer (AI) --- */
+  const AGE_GROUPS = ["0-2", "3-5", "6-7", "8-10", "11-13", "14-17", "18-29", "30-49", "50-64", "65+"];
+  const ageGroupOf = (birthday) => {
+    if (!birthday) return "";
+    const b = new Date(birthday), n = new Date();
+    let a = n.getFullYear() - b.getFullYear();
+    if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
+    if (!(a >= 0)) return "";
+    return AGE_GROUPS.find((g) => { const [lo, hi] = g.replace("+", "-200").split("-").map(Number); return a >= lo && a <= hi; }) || "";
+  };
+  const ideaLinks = (title) => {
+    const sq = encodeURIComponent(title);
+    return `<a href="https://www.pricerunner.dk/results?q=${sq}" target="_blank" rel="noopener noreferrer">Pricerunner</a> <a href="https://www.google.com/search?tbm=shop&amp;hl=${LANG}&amp;gl=dk&amp;q=${sq}" target="_blank" rel="noopener noreferrer">Google Shopping</a>`;
+  };
+  const IDEAS = { shown: [], left: null };
+  async function openIdeasDialog() {
+    const cur = personById(S.tab);
+    if (!cur) return;
+    IDEAS.shown = []; IDEAS.left = null;
+    const age = ageGroupOf(cur.birthday);
+    $("#dlg").innerHTML = `<div class="card dlg ideas"><h3>${esc(T("Idéer til {name}", { name: cur.name }))}</h3>
+      <p class="hint">${T("Voeu foreslår gaver ud fra personens ønsker og alder. Vælg aldersgruppen, og angiv køn, hvis det kan hjælpe.")}</p>
+      <div class="row2">
+        <label>${T("Aldersgruppe")}<select name="age" id="idea-age"><option value="">${T("Vælg …")}</option>${AGE_GROUPS.map((g) => `<option value="${g}" ${g === age ? "selected" : ""}>${g.replace("-", "–")} ${T("år")}</option>`).join("")}</select></label>
+        <label>${T("Køn (valgfrit)")}<select name="gender" id="idea-gender"><option value="">${T("Ikke angivet")}</option><option value="male">${T("Dreng / mand")}</option><option value="female">${T("Pige / kvinde")}</option></select></label>
+      </div>
+      <p class="err" id="idea-err" role="alert"></p>
+      <div id="idea-out"></div>
+      <div class="dlg-actions"><span class="grow" id="idea-left"></span><button class="btn" data-act="close">${T("Luk")}</button><button class="btn primary" id="idea-go" data-act="ideas-go">${T("Få idéer")}</button></div>
+      <p class="foot2 hint">${T("Forslagene er skabt af AI og kan være forkerte. Tjek varen i butikken, før du gemmer den. Kun titlerne på ønskerne og aldersgruppen sendes, ingen navne eller links.")}</p></div>`;
+    $("#dlg").showModal();
+    try {
+      const st = await q(sb.rpc("idea_status", { p_family_id: S.fid }));
+      IDEAS.left = st.left; paintIdeasLeft(st.limit);
+    } catch {}
+  }
+  function paintIdeasLeft(limit = 10) {
+    const el = $("#idea-left"); if (!el) return;
+    el.innerHTML = IDEAS.left == null ? "" : `<span class="hint">${esc(T("{left} af {limit} runder tilbage denne måned", { left: IDEAS.left, limit }))}</span>`;
+  }
+  async function fetchIdeas() {
+    const cur = personById(S.tab);
+    const age = $("#idea-age").value, err = $("#idea-err"), out = $("#idea-out"), go = $("#idea-go");
+    err.textContent = "";
+    if (!age) { err.textContent = T("Vælg en aldersgruppe"); return; }
+    const titles = S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(cur.id)).map((w) => w.title);
+    go.disabled = true; go.textContent = T("Finder idéer …");
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const res = await fetch("/api/ideas", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ family_id: S.fid, age, gender: $("#idea-gender").value, lang: LANG, titles, exclude: IDEAS.shown }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Ingen forbindelse. Prøv igen.");
+      IDEAS.left = j.left; paintIdeasLeft();
+      IDEAS.shown.push(...j.ideas.map((i) => i.title));
+      out.insertAdjacentHTML("beforeend", `<span class="tag">${T("AI-forslag")}</span>` + j.ideas.map((i) => `<div class="idea"><b>${esc(i.title)}</b><p>${esc(i.reason)}</p>
+        <div class="acts"><button class="btn small primary" data-act="idea-add" data-title="${esc(i.title)}">${T("+ Tilføj")}</button>${ideaLinks(i.title)}</div></div>`).join(""));
+      go.textContent = T("Flere idéer");
+    } catch (e) { err.textContent = nice(e); go.textContent = IDEAS.shown.length ? T("Flere idéer") : T("Få idéer"); }
+    go.disabled = false;
+  }
+
   function openWishDialog(w) {
     const subj = w ? (S.subjects.get(w.id) || []) : [S.tab];
     const people = listPeople();
@@ -709,6 +773,7 @@
         ${owner ? `<section class="card section"><h2>${T("Familie")}</h2>
           <form data-form="rename-family"><label>${T("Familiens navn")}<input name="name" type="text" maxlength="80" required value="${esc(S.family.name)}"></label>
             <p class="err" data-err></p><div><button class="btn" type="submit">${T("Gem navn")}</button></div></form>
+          <label class="check"><input type="checkbox" data-change="ideas-toggle" ${S.family.ideas_enabled ? "checked" : ""}><span><b>${T("Gaveidéer med AI")}</b><br><small>${T("Voksne kan få forslag til gaver ud fra en listes ønsker og personens alder. Der sendes kun en aldersgruppe, evt. køn og titlerne på ønskerne (ingen navne, familienavn, links eller fødselsdato) til en AI-udbyder i USA. Kan slås fra når som helst.")}</small></span></label>
           <div><button class="btn small" data-act="invite" data-id="${S.me.person_id}">${T("Gendannelseslink til mig selv")}</button>
             <p class="hint" style="margin-top:6px">${T("Gem linket et sikkert sted. Mister du din telefon, kan du åbne det på en ny enhed. Det virker kun én gang.")}</p></div>
           <div><button class="btn small danger" data-act="delete-family">${T("Slet familien og alle data")}</button></div>
@@ -937,6 +1002,9 @@
       case "export-data": return attempt(exportMyData);
       case "logout": return openLogoutDialog();
       case "install": return doInstall();
+      case "ideas": return openIdeasDialog();
+      case "ideas-go": return fetchIdeas();
+      case "idea-add": { const title = el.dataset.title; openWishDialog(null); $("#dlg [name=title]").value = title; return; }
       case "film-next": return filmShow(filmI + 1, true);
       case "film-go": return filmShow(Number(id), true);
       case "logout-confirm": return doLogout();
@@ -994,6 +1062,12 @@
       if (!LANGS[t.value]) return;
       ls.set("voeu_lang", t.value); LANG = t.value; document.documentElement.lang = LANG;
       route();
+      return;
+    }
+    if (t.dataset.change === "ideas-toggle") {
+      const on = t.checked;
+      attempt(() => q(sb.from("families").update({ ideas_enabled: on }).eq("id", S.fid).select("id")))
+        .then((ok) => { if (ok === undefined) t.checked = !on; else S.family.ideas_enabled = on; });
       return;
     }
     if (t.dataset.change === "family") { ls.set("voeu_fid", t.value); S.fid = t.value; S.tab = null; route(); }

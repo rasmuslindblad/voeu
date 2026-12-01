@@ -33,6 +33,15 @@ Sidst opdateret: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen (priv
 | **Modtagere** | Supabase; evt. ntfy.sh (kun tekst og familiens navn, hvis besked er slået til) |
 | **Opbevaring** | Slettes senest 12 måneder efter behandling; slettes straks, hvis afsenderen forlader familien |
 
+## 3b. Gaveidéer med AI (valgfri)
+| | |
+|---|---|
+| **Formål** | Foreslå gaver ud fra en listes ønsker og personens alder |
+| **Oplysninger** | Aldersgruppe, evt. køn, ønsketitler (ingen navne/links/fødselsdato). Tæller over brugte runder (familie + tidspunkt) |
+| **Retsgrundlag** | Art. 6, stk. 1, litra f (legitim interesse). Slået fra som standard; ejeren slår til |
+| **Modtagere** | Anthropic (databehandler, USA); Netlify (funktionen), Supabase (tæller) |
+| **Opbevaring** | Titler og forslag gemmes ikke af Voeu. Tælleren slettes med familien |
+
 ## 4. Tekniske logfiler hos leverandører
 | | |
 |---|---|

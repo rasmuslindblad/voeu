@@ -490,6 +490,57 @@ await A.page.waitForSelector(".tabs");
 check("gendannelseslinket giver ejeren adgang igen", (await txt(A.page, ".me .who")).trim() === "Maria" && (await A.page.locator("[data-act=share-page]").count()) === 1);
 check("...som ejer (kan se alle lister og Del-knappen)", (await tabs(A.page)).join() === "Maria,Rasmus,Vincent", (await tabs(A.page)).join());
 
+/* ---------------- Gaveidéer (AI) ---------------- */
+await home(A.page);
+check("idéknappen vises ikke, før ejeren har slået funktionen til", (await A.page.locator("[data-act=ideas]").count()) === 0);
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-change=ideas-toggle]");
+check("indstillingen er slået fra som standard", !(await A.page.locator("[data-change=ideas-toggle]").isChecked()));
+await shot(A.page, "14-idee-indstilling");
+await A.page.check("[data-change=ideas-toggle]");
+await A.page.waitForFunction(() => document.querySelector("[data-change=ideas-toggle]").checked);
+check("ejeren slår gaveidéer til (gemt i databasen)", sql("select ideas_enabled from public.families limit 1") === "t");
+await home(A.page);
+await A.page.click(".tab:has-text('Vincent')");
+check("idéknappen vises nu for voksne", (await A.page.locator("[data-act=ideas]").count()) === 1 && await has(A.page, "Giv mig idéer til Vincent"));
+await A.page.click("[data-act=ideas]");
+await A.page.waitForSelector("#idea-age");
+await A.page.waitForFunction(() => document.querySelector("#idea-left").textContent.includes("10 af 10"));
+check("viser 10 af 10 runder", await has(A.page, "10 af 10 runder tilbage denne måned", "#dlg"));
+check("aldersgruppen er forudfyldt ud fra barnets fødselsdato", (await A.page.inputValue("#idea-age")) !== "");
+await A.page.selectOption("#idea-age", "");
+await A.page.click("#idea-go");
+check("uden aldersgruppe: besked og ingen runde brugt", await has(A.page, "Vælg en aldersgruppe", "#dlg") && JSON.parse(await (await A.page.request.get(BASE + "/__ideas")).text()).length === 0);
+await A.page.selectOption("#idea-age", "8-10");
+await A.page.selectOption("#idea-gender", "male");
+await A.page.click("#idea-go");
+await A.page.waitForSelector(".idea");
+check("idéer vises med AI-mærkat og knapper", (await A.page.locator(".idea").count()) === 2 && (await A.page.locator("#dlg .tag").textContent()).includes("AI-forslag") && (await A.page.locator(".idea a[href*=pricerunner]").count()) === 2);
+await shot(A.page, "13-ideer");
+const ic = JSON.parse(await (await A.page.request.get(BASE + "/__ideas")).text());
+const sent = JSON.stringify(ic[0]);
+check("sendt: aldersgruppe, køn og ønsketitler", ic[0].age === "8-10" && ic[0].gender === "male" && ic[0].titles.length >= 1, sent);
+check("sendt: hverken personnavne eller familienavn", !/Vincent|Maria|Rasmus|Mormor|Familien Hansen/.test(JSON.stringify({ ...ic[0], family_id: "" })) , sent);
+check("runde talt: 9 af 10 tilbage", await has(A.page, "9 af 10 runder tilbage", "#dlg"));
+await A.page.click("#idea-go");
+await A.page.waitForFunction(() => document.querySelectorAll(".idea").length === 4);
+check("Flere idéer tilføjer nye og sender de viste med som 'exclude'", JSON.parse(await (await A.page.request.get(BASE + "/__ideas")).text())[1].exclude.length === 2);
+await A.page.locator(".idea").first().locator("[data-act=idea-add]").click();
+await A.page.waitForSelector("form[data-form=wish]");
+check("'+ Tilføj' åbner nyt ønske med titlen udfyldt", (await A.page.inputValue("#dlg [name=title]")) === "Idé 1A");
+await A.page.click("#dlg [data-act=close]");
+// Grænsen: brug resten af månedens runder
+sql("insert into public.idea_rounds (family_id) select id from public.families, generate_series(1, 8)");
+await A.page.click("[data-act=ideas]");
+await A.page.waitForSelector("#idea-age");
+await A.page.selectOption("#idea-age", "8-10");
+await A.page.click("#idea-go");
+await A.page.waitForFunction(() => document.querySelector("#idea-err").textContent.length > 0);
+check("når månedens runder er brugt, vises en besked", await has(A.page, "Månedens idéer er brugt", "#dlg"));
+await A.page.click("#dlg [data-act=close]");
+check("gæster ser aldrig idéknappen", (await B.page.locator("[data-act=ideas]").count()) === 0);
+sql("delete from public.idea_rounds");
+
 /* ---------------- Sletning ---------------- */
 A.page.removeAllListeners("dialog");
 A.page.on("dialog", (d) => d.accept("Familien Hansen"));

@@ -104,6 +104,7 @@ if (process.env.CSP) {
   console.log("CSP aktiv:", CSP ? "ja" : "NEJ (ikke fundet)");
 }
 const NOTIFIED = [];
+const IDEA_CALLS = [];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".json": "application/json" };
 
 http.createServer(async (req, res) => {
@@ -126,6 +127,20 @@ http.createServer(async (req, res) => {
       NOTIFIED.push({ auth: !!req.headers.authorization, body: Buffer.concat(chunks).toString() });
       res.writeHead(204); return res.end();
     }
+    // Test-erstatning for gaveidéer: bruger de rigtige databaseregler (runder), men falske AI-svar
+    if (url.pathname === "/api/ideas" && req.method === "POST") {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      const uid = (req.headers.authorization || "").replace(/^Bearer shim-/, "");
+      IDEA_CALLS.push(body);
+      let r;
+      try { r = await rpc(uid, { name: "reserve_idea_round", args: { p_family_id: body.family_id } }); }
+      catch (e) { res.writeHead(e.code === "53400" ? 429 : 403, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: e.message })); }
+      const n = IDEA_CALLS.length;
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ ideas: [{ title: `Idé ${n}A`, reason: "Begrundelse A" }, { title: `Idé ${n}B`, reason: "Begrundelse B" }], left: r.data.left }));
+    }
+    if (url.pathname === "/__ideas") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(IDEA_CALLS)); }
     if (url.pathname === "/__notified") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(NOTIFIED)); }
     if (url.pathname === "/api/meta") {
       res.writeHead(200, { "content-type": "application/json" });

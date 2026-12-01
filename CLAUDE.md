@@ -11,5 +11,5 @@ Gå ikke videre med at hjælpe med en offentlig lancering uden at have nævnt pu
 
 ## Øvrigt
 - Vis aldrig hemmelige nøgler (service_role, access tokens) i chat eller kode. Kun den offentlige (publishable) nøgle må ligge i `public/config.js`.
-- Kør testene før push: `supabase/test/run-tests.sh`, `test/run-e2e.sh`, `node test/meta.test.mjs`, `node test/notify.test.mjs` (se README).
+- Kør testene før push: `supabase/test/run-tests.sh`, `test/run-e2e.sh`, `node test/meta.test.mjs`, `node test/notify.test.mjs`, `node test/ideas.test.mjs`, `node test/i18n.test.mjs` (se README).
 - SQL-ændringer til Supabase kommer som nye, nummererede filer i `supabase/` (ejeren kører dem selv i SQL Editor).

@@ -32,13 +32,13 @@
         auth: {
           async getSession() {
             const u = uid();
-            return { data: { session: u ? { access_token: "shim", user: { id: u } } : null } };
+            return { data: { session: u ? { access_token: "shim-" + u, user: { id: u } } : null } };
           },
           async signOut() { localStorage.removeItem("shim_uid"); return { error: null }; },
           async signInAnonymously() {
             const u = crypto.randomUUID();
             localStorage.setItem("shim_uid", u);
-            return { data: { session: { access_token: "shim", user: { id: u } } }, error: null };
+            return { data: { session: { access_token: "shim-" + u, user: { id: u } } }, error: null };
           },
         },
         from: (t) => new Query(t),

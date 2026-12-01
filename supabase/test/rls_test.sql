@@ -392,6 +392,38 @@ insert into public.people (family_id, name, kind) select :'fid2', 'x' || g, 'chi
 select test.login('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 select test.fails('familie med 200 personer er fuld', format('select public.join_as_guest(%L, %L)', :'gtok3', 'Ny'));
 
+\echo '--- 7d. Gaveidéer (AI): til/fra, grænse pr. måned, kun voksne ---'
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('idéer er slået fra som standard', (public.idea_status(:'fid')::jsonb ->> 'enabled')::boolean, false);
+select test.fails('kan ikke reservere runde, når funktionen er slået fra', format('select public.reserve_idea_round(%L)', :'fid'));
+update public.families set ideas_enabled = true where id = :'fid';
+select test.eq('ejeren kan slå idéer til', (select ideas_enabled from public.families where id = :'fid'), true);
+select test.eq('der er 10 runder tilbage', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 10);
+select public.reserve_idea_round(:'fid')::jsonb ->> 'id' as rid \gset
+select test.eq('en runde er brugt', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 9);
+select public.refund_idea_round(:'rid'::uuid);
+select test.eq('runden gives tilbage, hvis AI fejler', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 10);
+select public.refund_idea_round(:'rid'::uuid);
+select test.eq('en runde kan kun gives tilbage én gang', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 10);
+select public.reserve_idea_round(:'fid') from generate_series(1, 10);
+select test.eq('alle 10 runder er brugt', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 0);
+select test.fails('runde nr. 11 afvises', format('select public.reserve_idea_round(%L)', :'fid'));
+select test.login(:rasmus);
+update public.families set ideas_enabled = false where id = :'fid';
+select test.eq('voksen kan ikke ændre indstillingen (ingen rækker rørt)', (select ideas_enabled from public.families where id = :'fid'), true);
+select test.eq('voksen kan se status', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 0);
+select test.login(:fremmed);
+select test.fails('fremmed kan ikke se status', format('select public.idea_status(%L)', :'fid'));
+select test.fails('fremmed kan ikke reservere', format('select public.reserve_idea_round(%L)', :'fid'));
+select test.fails('klienter kan ikke læse runder direkte', 'select * from public.idea_rounds');
+select test.login('77777777-7777-7777-7777-777777777777');
+select test.fails('gæst kan ikke bede om idéer', format('select public.reserve_idea_round(%L)', :'fid'));
+select test.fails('gæst kan ikke se status', format('select public.idea_status(%L)', :'fid'));
+reset role;
+update public.idea_rounds set created_at = created_at - interval '40 days' where family_id = :'fid';
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('nye runder en ny måned: grænsen nulstilles', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 10);
+
 \echo '--- 8. Sletning (GDPR) ---'
 select test.login('55555555-5555-5555-5555-555555555555');
 select public.delete_family(:'fid');
