@@ -279,3 +279,12 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .brandwrap { display: inline-flex; flex-direction: column; align-items: flex-start; }
 .brandwrap .pron { text-align: left; font-size: .75rem; margin: 2px 0 0 2px; }
 .panel .brand + .pron { margin-top: -12px; }
+
+.ideas .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 6px; }
+.ideas .chip { padding:6px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); font:inherit; font-size:.78rem; cursor:pointer; }
+.ideas .chip.on, .ideas .btn.on { background:#fbf6ea; border-color:var(--gold); }
+.ideas .in { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); font:inherit; font-size:.85rem; margin-bottom:6px; }
+.ideas .done { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); font-size:.84rem; color:var(--ink-soft); }
+.ideas .done b { color:var(--green); }
+.ideas .done small { color:var(--ink-soft); }
+.memnote { margin-top:10px; padding:10px 12px; background:var(--bg2); border-radius:12px; font-size:.8rem; color:var(--ink-soft); line-height:1.45; }

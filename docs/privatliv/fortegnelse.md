@@ -37,10 +37,10 @@ Sidst opdateret: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen (priv
 | | |
 |---|---|
 | **Formål** | Foreslå gaver ud fra en listes ønsker og personens alder |
-| **Oplysninger** | Aldersgruppe, evt. køn, ønsketitler (ingen navne/links/fødselsdato). Tæller over brugte runder (familie + tidspunkt) |
+| **Oplysninger** | Aldersgruppe, evt. køn, ønsketitler (ingen navne/links/fødselsdato). Tæller over brugte runder (familie + tidspunkt). Voksnes svar på forslag pr. person (titel, har allerede/ikke relevant, fast grund, evt. kort tekst ≤ 60 tegn; højst 60 pr. person), sendes med til AI'en |
 | **Retsgrundlag** | Art. 6, stk. 1, litra f (legitim interesse). Slået fra som standard; ejeren slår til |
 | **Modtagere** | Anthropic (databehandler, USA); Netlify (funktionen), Supabase (tæller) |
-| **Opbevaring** | Titler og forslag gemmes ikke af Voeu. Tælleren slettes med familien |
+| **Opbevaring** | Forslag gemmes ikke af Voeu. Tæller og svar slettes af voksne eller sammen med personen/familien |
 
 ## 4. Tekniske logfiler hos leverandører
 | | |

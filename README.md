@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (178 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
+# Hele appen i en rigtig browser mod lokal Postgres (188 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -89,7 +89,9 @@ Velkomstsiden har øverst en kort, animeret introfilm (5 scener, på brugerens s
 ## Gaveidéer med AI (valgfri)
 Ejeren slår funktionen til under Indstillinger → Familie (slået fra som standard). Voksne får så knappen *Giv mig idéer til …* på en persons liste: de vælger aldersgruppe (forudfyldt ud fra fødselsdato) og evt. køn og får 6 forslag, som kan lægges ind som ønsker. Højst **10 runder pr. familie pr. kalendermåned** (dansk tid), tælles i databasen (`supabase/007_gift_ideas.sql`, kør efter 001–006).
 
-Netlify-funktionen `netlify/functions/ideas.mjs` kalder Anthropic. Der sendes kun aldersgruppe, evt. køn og ønsketitler (renset for links, e-mails og lange tal), aldrig navne, familienavn, links eller fødselsdato. En runde reserveres i databasen med brugerens egen adgang og gives tilbage, hvis AI-kaldet fejler. Intet gemmes.
+Netlify-funktionen `netlify/functions/ideas.mjs` kalder Anthropic. Der sendes kun aldersgruppe, evt. køn og ønsketitler (renset for links, e-mails og lange tal), aldrig navne, familienavn, links eller fødselsdato. En runde reserveres i databasen med brugerens egen adgang og gives tilbage, hvis AI-kaldet fejler. Selve forslagene gemmes ikke.
+
+**Feedback:** Hvert forslag kan markeres *Har den allerede* eller *Ikke relevant* (fast grund + evt. kort tekst uden navne). Det gemmes pr. person (`supabase/009_idea_feedback.sql`, højst 60 pr. person, kun voksne kan se/slette) og sendes med næste gang (`person_id` → funktionen henter det med brugerens egen adgang). Voksne kan se, slette og rydde det i dialogen (*Se / ryd*). Uden 009 virker idéerne som før, bare uden feedback-knapperne.
 
 **Opsætning (nøglen sættes kun i Netlify, aldrig i koden eller chat):**
 1. Kør `supabase/007_gift_ideas.sql` i Supabase SQL Editor.

@@ -2,6 +2,24 @@
  * Pladsholdere ({name}) og HTML (<b>, <i>) skal være ens i alle sprog. Det tjekkes af test/i18n.test.mjs. */
 window.I18N = {
   en: {
+    // Feedback på idéer
+    "Ikke interesseret": "Not interested",
+    "For dyr": "Too expensive",
+    "Passer ikke til alderen": "Not suitable for the age",
+    "Har noget lignende": "Has something similar",
+    "Husket": "Remembered",
+    "Fortryd": "Undo",
+    "Kort begrundelse (valgfrit, ingen navne) …": "Short reason (optional, no names) …",
+    "Har den allerede": "Already has it",
+    "Ikke relevant": "Not relevant",
+    "Voeu husker {n} ting om {name} smag og undgår lignende forslag.": "Voeu remembers {n} things about {name} taste and avoids similar suggestions.",
+    "Se / ryd": "View / clear",
+    "Husket om {name}": "Remembered about {name}",
+    "Bruges kun til at lave bedre idéer. Kan slettes når som helst, og forsvinder, når personen slettes.": "Only used to make better ideas. Can be deleted at any time, and disappears when the person is deleted.",
+    "Der er ikke husket noget endnu.": "Nothing has been remembered yet.",
+    "Ryd alt for {name}": "Clear everything for {name}",
+    "Sendes til AI'en som \"har allerede\" og \"ikke relevant\" med grund. Ingen navne.": "Sent to the AI as \"already has\" and \"not relevant\" with a reason. No names.",
+    "For mange noter om personen. Ryd nogle først.": "Too many notes about the person. Clear some first.",
     "Gem dette link et sikkert sted, hvor kun du kan komme til det. Det virker <b>kun én gang</b>, men udløber ikke. Åbner du det på en ny enhed, bliver den enhed dig.": "Keep this link somewhere safe where only you can get to it. It works <b>only once</b>, but does not expire. If you open it on a new device, that device becomes you.",
     // Gaveidéer
     "Giv mig idéer til {name}": "Give me ideas for {name}",
@@ -329,6 +347,24 @@ window.I18N = {
   },
 
   sv: {
+    // Feedback på idéer
+    "Ikke interesseret": "Inte intresserad",
+    "For dyr": "För dyrt",
+    "Passer ikke til alderen": "Passar inte åldern",
+    "Har noget lignende": "Har något liknande",
+    "Husket": "Sparat",
+    "Fortryd": "Ångra",
+    "Kort begrundelse (valgfrit, ingen navne) …": "Kort motivering (valfritt, inga namn) …",
+    "Har den allerede": "Har den redan",
+    "Ikke relevant": "Inte relevant",
+    "Voeu husker {n} ting om {name} smag og undgår lignende forslag.": "Voeu minns {n} saker om {name} smak och undviker liknande förslag.",
+    "Se / ryd": "Visa / rensa",
+    "Husket om {name}": "Sparat om {name}",
+    "Bruges kun til at lave bedre idéer. Kan slettes når som helst, og forsvinder, når personen slettes.": "Används bara för att ge bättre idéer. Kan raderas när som helst och försvinner när personen raderas.",
+    "Der er ikke husket noget endnu.": "Inget har sparats än.",
+    "Ryd alt for {name}": "Rensa allt för {name}",
+    "Sendes til AI'en som \"har allerede\" og \"ikke relevant\" med grund. Ingen navne.": "Skickas till AI:n som \"har redan\" och \"inte relevant\" med motivering. Inga namn.",
+    "For mange noter om personen. Ryd nogle først.": "För många anteckningar om personen. Rensa några först.",
     "Gem dette link et sikkert sted, hvor kun du kan komme til det. Det virker <b>kun én gang</b>, men udløber ikke. Åbner du det på en ny enhed, bliver den enhed dig.": "Spara den här länken på ett säkert ställe där bara du kommer åt den. Den fungerar <b>bara en gång</b>, men går inte ut. Öppnar du den på en ny enhet blir den enheten du.",
     // Gaveidéer
     "Giv mig idéer til {name}": "Ge mig idéer till {name}",

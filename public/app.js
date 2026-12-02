@@ -519,51 +519,87 @@
     const sq = encodeURIComponent(title);
     return `<a href="https://www.pricerunner.dk/results?q=${sq}" target="_blank" rel="noopener noreferrer">Pricerunner</a> <a href="https://www.google.com/search?tbm=shop&amp;hl=${LANG}&amp;gl=dk&amp;q=${sq}" target="_blank" rel="noopener noreferrer">Google Shopping</a>`;
   };
-  const IDEAS = { shown: [], left: null };
-  async function openIdeasDialog() {
+  const IDEAS = { shown: [], items: [], left: null, fb: false, mem: 0 };
+  const REASON_LABEL = () => ({ not_interested: T("Ikke interesseret"), too_expensive: T("For dyr"), wrong_age: T("Passer ikke til alderen"), similar: T("Har noget lignende") });
+  async function openIdeasDialog(keep) {
     const cur = personById(S.tab);
     if (!cur) return;
-    IDEAS.shown = []; IDEAS.left = null;
-    const age = ageGroupOf(cur.birthday);
+    if (!keep) { IDEAS.shown = []; IDEAS.items = []; IDEAS.left = null; IDEAS.fb = false; IDEAS.mem = 0; }
+    const age = (keep && IDEAS.age) || ageGroupOf(cur.birthday);
     $("#dlg").innerHTML = `<div class="card dlg ideas"><h3>${esc(T("Idéer til {name}", { name: cur.name }))}</h3>
       <p class="hint">${T("Voeu foreslår gaver ud fra personens ønsker og alder. Vælg aldersgruppen, og angiv køn, hvis det kan hjælpe.")}</p>
       <div class="row2">
         <label>${T("Aldersgruppe")}<select name="age" id="idea-age"><option value="">${T("Vælg …")}</option>${AGE_GROUPS.map((g) => `<option value="${g}" ${g === age ? "selected" : ""}>${g.replace("-", "–")} ${T("år")}</option>`).join("")}</select></label>
-        <label>${T("Køn (valgfrit)")}<select name="gender" id="idea-gender"><option value="">${T("Ikke angivet")}</option><option value="male">${T("Dreng / mand")}</option><option value="female">${T("Pige / kvinde")}</option></select></label>
+        <label>${T("Køn (valgfrit)")}<select name="gender" id="idea-gender"><option value="">${T("Ikke angivet")}</option><option value="male" ${keep && IDEAS.gender === "male" ? "selected" : ""}>${T("Dreng / mand")}</option><option value="female" ${keep && IDEAS.gender === "female" ? "selected" : ""}>${T("Pige / kvinde")}</option></select></label>
       </div>
       <p class="err" id="idea-err" role="alert"></p>
       <div id="idea-out"></div>
-      <div class="dlg-actions"><span class="grow" id="idea-left"></span><button class="btn" data-act="close">${T("Luk")}</button><button class="btn primary" id="idea-go" data-act="ideas-go">${T("Få idéer")}</button></div>
+      <div id="idea-mem"></div>
+      <div class="dlg-actions"><span class="grow" id="idea-left"></span><button class="btn" data-act="close">${T("Luk")}</button><button class="btn primary" id="idea-go" data-act="ideas-go">${IDEAS.items.length ? T("Flere idéer") : T("Få idéer")}</button></div>
       <p class="foot2 hint">${T("Forslagene er skabt af AI og kan være forkerte. Tjek varen i butikken, før du gemmer den. Kun titlerne på ønskerne og aldersgruppen sendes, ingen navne eller links.")}</p></div>`;
     $("#dlg").showModal();
-    try {
-      const st = await q(sb.rpc("idea_status", { p_family_id: S.fid }));
-      IDEAS.left = st.left; paintIdeasLeft(st.limit);
-    } catch {}
+    paintIdeas(); paintIdeasLeft();
+    if (!keep) {
+      try { const st = await q(sb.rpc("idea_status", { p_family_id: S.fid })); IDEAS.left = st.left; paintIdeasLeft(st.limit); } catch {}
+      try { IDEAS.mem = (await q(sb.from("idea_feedback").select("id").eq("person_id", cur.id))).length; IDEAS.fb = true; paintIdeas(); } catch { IDEAS.fb = false; }
+    }
   }
   function paintIdeasLeft(limit = 10) {
     const el = $("#idea-left"); if (!el) return;
     el.innerHTML = IDEAS.left == null ? "" : `<span class="hint">${esc(T("{left} af {limit} runder tilbage denne måned", { left: IDEAS.left, limit }))}</span>`;
   }
+  function paintIdeas() {
+    const out = $("#idea-out"); if (!out) return;
+    const cur = personById(S.tab), RL = REASON_LABEL();
+    out.innerHTML = IDEAS.items.length ? `<span class="tag">${T("AI-forslag")}</span>` + IDEAS.items.map((it, i) => {
+      if (it.st === "done") return `<div class="done"><span><b>✓ ${T("Husket")}:</b> ${esc(it.title)} · ${esc(it.label)}</span><button class="link" data-act="idea-undo" data-id="${i}">${T("Fortryd")}</button></div>`;
+      const ask = it.st === "ask" ? `<div class="chips">${Object.entries(RL).map(([c, l]) => `<button type="button" class="chip ${it.code === c ? "on" : ""}" data-act="idea-reason" data-id="${i}" data-code="${c}">${esc(l)}</button>`).join("")}</div>
+        <input class="in" id="idea-text-${i}" type="text" maxlength="60" placeholder="${esc(T("Kort begrundelse (valgfrit, ingen navne) …"))}" value="${esc(it.text || "")}">
+        <div class="acts"><button class="btn small primary" data-act="idea-save" data-id="${i}">${T("Gem")}</button><button class="btn small" data-act="idea-cancel" data-id="${i}">${T("Annullér")}</button></div>` : "";
+      return `<div class="idea"><b>${esc(it.title)}</b><p>${esc(it.reason)}</p>
+        <div class="acts"><button class="btn small primary" data-act="idea-add" data-title="${esc(it.title)}">${T("+ Tilføj")}</button>${IDEAS.fb ? `<button class="btn small" data-act="idea-has" data-id="${i}">${T("Har den allerede")}</button><button class="btn small ${it.st === "ask" ? "on" : ""}" data-act="idea-no" data-id="${i}">${T("Ikke relevant")} ▾</button>` : ""}${ideaLinks(it.title)}</div>${ask}</div>`;
+    }).join("") : "";
+    const mem = $("#idea-mem");
+    if (mem) mem.innerHTML = IDEAS.fb && IDEAS.mem && cur ? `<div class="memnote">🧠 ${esc(T("Voeu husker {n} ting om {name} smag og undgår lignende forslag.", { n: IDEAS.mem, name: genitive(cur.name) }))} <button class="link" data-act="idea-mem">${T("Se / ryd")}</button></div>` : "";
+  }
+  async function saveIdeaFeedback(i, verdict, code, text) {
+    const it = IDEAS.items[i], cur = personById(S.tab);
+    const row = await q(sb.from("idea_feedback").insert({ family_id: S.fid, person_id: cur.id, title: it.title.slice(0, 80), verdict, reason_code: code || null, reason_text: (text || "").trim().slice(0, 60) || null }).select("id"));
+    it.st = "done"; it.id = row[0].id; IDEAS.mem++;
+    it.label = verdict === "has" ? T("Har den allerede") : [T("Ikke relevant"), code ? REASON_LABEL()[code] : "", (text || "").trim()].filter(Boolean).join(" · ");
+    paintIdeas();
+  }
+  async function openIdeaMemory() {
+    const cur = personById(S.tab);
+    const rows = await q(sb.from("idea_feedback").select("id,title,verdict,reason_code,reason_text,created_at").eq("person_id", cur.id).order("created_at", { ascending: false }));
+    IDEAS.mem = rows.length; const RL = REASON_LABEL();
+    for (const it of IDEAS.items) if (it.st === "done" && !rows.some((r) => r.id === it.id)) it.st = "open";   // slettet i oversigten
+    $("#dlg").innerHTML = `<div class="card dlg ideas"><h3>${esc(T("Husket om {name}", { name: cur.name }))}</h3>
+      <p class="hint">${T("Bruges kun til at lave bedre idéer. Kan slettes når som helst, og forsvinder, når personen slettes.")}</p>
+      <div id="mem-list">${rows.length ? rows.map((r) => `<div class="done"><span>${esc(r.title)}<br><small>${esc(r.verdict === "has" ? T("Har den allerede") : [T("Ikke relevant"), r.reason_code ? RL[r.reason_code] : "", r.reason_text || ""].filter(Boolean).join(" · "))}</small></span><button class="link" data-act="idea-mem-del" data-id="${r.id}" aria-label="${esc(T("Slet"))}">✕</button></div>`).join("") : `<p class="empty">${T("Der er ikke husket noget endnu.")}</p>`}</div>
+      <div class="dlg-actions">${rows.length ? `<button class="btn small danger" data-act="idea-mem-clear">${esc(T("Ryd alt for {name}", { name: cur.name }))}</button>` : ""}<span class="grow"></span><button class="btn primary" data-act="idea-mem-back">${T("Tilbage")}</button></div>
+      <p class="foot2 hint">${T("Sendes til AI'en som \"har allerede\" og \"ikke relevant\" med grund. Ingen navne.")}</p></div>`;
+  }
   async function fetchIdeas() {
     const cur = personById(S.tab);
-    const age = $("#idea-age").value, err = $("#idea-err"), out = $("#idea-out"), go = $("#idea-go");
+    const age = $("#idea-age").value, err = $("#idea-err"), go = $("#idea-go");
     err.textContent = "";
     if (!age) { err.textContent = T("Vælg en aldersgruppe"); return; }
+    IDEAS.age = age; IDEAS.gender = $("#idea-gender").value;
     const titles = S.wishes.filter((w) => (S.subjects.get(w.id) || []).includes(cur.id)).map((w) => w.title);
     go.disabled = true; go.textContent = T("Finder idéer …");
     try {
       const { data: { session } } = await sb.auth.getSession();
       const res = await fetch("/api/ideas", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ family_id: S.fid, age, gender: $("#idea-gender").value, lang: LANG, titles, exclude: IDEAS.shown }) });
+        body: JSON.stringify({ family_id: S.fid, person_id: cur.id, age, gender: IDEAS.gender, lang: LANG, titles, exclude: IDEAS.shown }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "Ingen forbindelse. Prøv igen.");
       IDEAS.left = j.left; paintIdeasLeft();
       IDEAS.shown.push(...j.ideas.map((i) => i.title));
-      out.insertAdjacentHTML("beforeend", `<span class="tag">${T("AI-forslag")}</span>` + j.ideas.map((i) => `<div class="idea"><b>${esc(i.title)}</b><p>${esc(i.reason)}</p>
-        <div class="acts"><button class="btn small primary" data-act="idea-add" data-title="${esc(i.title)}">${T("+ Tilføj")}</button>${ideaLinks(i.title)}</div></div>`).join(""));
+      IDEAS.items.push(...j.ideas.map((i) => ({ title: i.title, reason: i.reason, st: "open" })));
+      paintIdeas();
       go.textContent = T("Flere idéer");
-    } catch (e) { err.textContent = nice(e); go.textContent = IDEAS.shown.length ? T("Flere idéer") : T("Få idéer"); }
+    } catch (e) { err.textContent = nice(e); go.textContent = IDEAS.items.length ? T("Flere idéer") : T("Få idéer"); }
     go.disabled = false;
   }
 
@@ -1004,6 +1040,26 @@
       case "logout": return openLogoutDialog();
       case "install": return doInstall();
       case "ideas": return openIdeasDialog();
+      case "idea-has": return attempt(() => saveIdeaFeedback(Number(id), "has"));
+      case "idea-no": { const it = IDEAS.items[Number(id)]; it.st = it.st === "ask" ? "open" : "ask"; return paintIdeas(); }
+      case "idea-reason": { const it = IDEAS.items[Number(id)]; const t = $(`#idea-text-${id}`); if (t) it.text = t.value; it.code = it.code === el.dataset.code ? null : el.dataset.code; return paintIdeas(); }
+      case "idea-cancel": { const it = IDEAS.items[Number(id)]; it.st = "open"; it.code = null; it.text = ""; return paintIdeas(); }
+      case "idea-save": { const it = IDEAS.items[Number(id)]; const t = $(`#idea-text-${id}`); return attempt(() => saveIdeaFeedback(Number(id), "irrelevant", it.code, t ? t.value : "")); }
+      case "idea-undo": {
+        const it = IDEAS.items[Number(id)];
+        const ok = await attempt(() => q(sb.from("idea_feedback").delete().eq("id", it.id)).then(() => true));
+        if (ok) { it.st = "open"; it.code = null; it.text = ""; IDEAS.mem = Math.max(0, IDEAS.mem - 1); paintIdeas(); }
+        return;
+      }
+      case "idea-mem": return attempt(openIdeaMemory);
+      case "idea-mem-del": { await attempt(() => q(sb.from("idea_feedback").delete().eq("id", id))); return attempt(openIdeaMemory); }
+      case "idea-mem-clear": {
+        const cur = personById(S.tab);
+        if (!confirm(T("Ryd alt for {name}", { name: cur.name }) + "?")) return;
+        await attempt(() => q(sb.from("idea_feedback").delete().eq("person_id", cur.id)));
+        return attempt(openIdeaMemory);
+      }
+      case "idea-mem-back": return openIdeasDialog(true);
       case "ideas-go": return fetchIdeas();
       case "idea-add": { const title = el.dataset.title; openWishDialog(null); $("#dlg [name=title]").value = title; return; }
       case "film-next": return filmShow(filmI + 1, true);

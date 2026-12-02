@@ -5,12 +5,13 @@
 //   2) reserverer en runde i databasen MED KALDERENS EGEN ADGANG (databasen kontrollerer, at kalderen er voksen i
 //      familien, at ejeren har slået idéer til, og at månedens 10 runder ikke er brugt),
 //   3) sender kun aldersgruppe, evt. køn og ønsketitler (renset for links m.m.) til Anthropic. Ingen navne, intet familienavn,
-//      ingen links, ingen fødselsdato,
+//      ingen links, ingen fødselsdato. Er person_id med, hentes de voksnes tidligere svar på forslag ("har allerede" /
+//      "ikke relevant" + grund) fra databasen og sendes med, så forslagene bliver bedre,
 //   4) giver runden tilbage, hvis AI-kaldet fejler, og returnerer { ideas, left }.
 // Hemmelig nøgle: ANTHROPIC_API_KEY (sættes i Netlify, aldrig i koden). Valgfrit: ANTHROPIC_MODEL.
 // Intet gemmes: hverken titler eller svar.
 
-import { validateInput, SYSTEM, buildUserMessage, parseIdeas } from "../lib/ideas-core.mjs";
+import { validateInput, SYSTEM, buildUserMessage, parseIdeas, cleanMemory } from "../lib/ideas-core.mjs";
 
 export const config = { path: "/api/ideas" };
 
@@ -69,6 +70,18 @@ export default async (req) => {
 
   const refund = () => fetch(`${SUPABASE_URL}/rest/v1/rpc/refund_idea_round`, { method: "POST", headers: sb, body: JSON.stringify({ p_id: round.id }) }).catch(() => {});
 
+  // Hukommelse: hvad de voksne tidligere har sagt om forslag til denne person (hentes med brugerens egen adgang;
+  // mangler tabellen eller svarer den ikke, springes det blot over)
+  let memory = [];
+  if (v.person_id) {
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/idea_feedback?person_id=eq.${v.person_id}&select=title,verdict,reason_code,reason_text&order=created_at.desc&limit=25`,
+        { headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${token}`, accept: "application/json" } });
+      if (r.ok) memory = cleanMemory(await r.json());
+    } catch {}
+  }
+  const known = [...v.titles, ...v.exclude, ...memory.map((m) => m.title)];
+
   // 3) Spørg AI'en (maks. 20 sek.)
   let ideas = [];
   try {
@@ -78,13 +91,13 @@ export default async (req) => {
       method: "POST",
       signal: ctl.signal,
       headers: { "x-api-key": API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 900, system: SYSTEM, messages: [{ role: "user", content: buildUserMessage(v) }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 900, system: SYSTEM, messages: [{ role: "user", content: buildUserMessage({ ...v, memory }) }] }),
     });
     clearTimeout(timer);
     if (!r.ok) throw new Error("ai " + r.status);
     const d = await r.json();
     const text = (d.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-    ideas = parseIdeas(text, [...v.titles, ...v.exclude]);
+    ideas = parseIdeas(text, known);
   } catch {
     await refund();
     return json({ error: "Idéerne kunne ikke hentes lige nu. Prøv igen.", code: "ai_failed" }, 502);

@@ -50,6 +50,7 @@ async function table(uid, b) {
       if (!b.cols || b.cols.trim() === "*") { const e = new Error("permission denied for table " + t + " (select * er ikke tilladt)"); e.code = "42501"; throw e; }
       sql = `select ${cols(b.cols).map((x) => `"${x}"`).join(", ")} from public."${t}"`;
       if (b.filters.length) sql += " where " + where(b.filters, params);
+      if (b.orderBy) sql += ` order by "${checkId(b.orderBy.col)}" ${b.orderBy.asc ? "asc" : "desc"}`;
       rows = (await c.query(sql, params)).rows;
     } else if (b.action === "insert") {
       const list = Array.isArray(b.values) ? b.values : [b.values];

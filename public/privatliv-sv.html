@@ -43,7 +43,7 @@
       <li><b>Reservationer och köp.</b> Vem som har reserverat eller köpt vilken present, och när. Döljs för den som önskningen gäller. <i>Grund: art. 6.1 b.</i></li>
       <li><b>Tillfällen.</b> Namn och datum, till exempel jul och födelsedagar, och vilken nedräkning en lista använder. <i>Grund: art. 6.1 b.</i></li>
       <li><b>Förslag på förbättringar.</b> Texten du skriver, datum, din familj och ditt namn, så att vi kan fråga vidare. <i>Grund: samtycke (art. 6.1 a), eftersom du själv väljer att skicka det.</i></li>
-      <li><b>Presentidéer (valfritt).</b> Bara om ägaren har slagit på det. När en vuxen ber om idéer skickas en åldersgrupp, ev. kön och titlarna på personens önskningar (rensade från länkar) till en AI-leverantör, som skickar tillbaka förslag. Namn, familjens namn, länkar och födelsedatum skickas inte. Voeu sparar varken titlar eller förslag, bara hur många gånger familjen har använt funktionen under månaden (högst 10). <i>Grund: berättigat intresse av att ge relevanta presentidéer (art. 6.1 f). Funktionen är avstängd som standard.</i></li>
+      <li><b>Presentidéer (valfritt).</b> Bara om ägaren har slagit på det. När en vuxen ber om idéer skickas en åldersgrupp, ev. kön och titlarna på personens önskningar (rensade från länkar) till en AI-leverantör, som skickar tillbaka förslag. Namn, familjens namn, länkar och födelsedatum skickas inte. Voeu sparar inte själva förslagen, men hur många gånger familjen har använt funktionen under månaden (högst 10), och de svar vuxna ger på förslag (titeln, "har redan" eller "inte relevant", en fast orsak och ev. en kort text utan namn) per person, så att senare förslag blir bättre. Dessa svar skickas med till AI-leverantören vid nästa förfrågan. Vuxna kan se och radera dem när som helst. <i>Grund: berättigat intresse av att ge relevanta presentidéer (art. 6.1 f). Funktionen är avstängd som standard.</i></li>
       <li><b>Tekniska loggar.</b> IP-adress, tidpunkt och typ av förfrågan hos våra leverantörer. Används för drift och säkerhet. <i>Grund: berättigat intresse av att driva tjänsten säkert (art. 6.1 f).</i></li>
       <li><b>Supportlogg.</b> När supporten söker efter en person eller skapar en ny inloggningslänk åt någon som tappat sin telefon sparas tidpunkt och åtgärd. <i>Grund: berättigat intresse av säkerhet och ansvarsskyldighet (art. 6.1 f).</i></li>
     </ul>
@@ -95,7 +95,7 @@
       <li><b>Förslag på förbättringar</b> raderas senast 12 månader efter att vi har hanterat dem.</li>
       <li><b>Supportloggen</b> raderas efter 12 månader.</li>
       <li><b>Säkerhetskopior.</b> I den nuvarande prenumerationen tar Supabase inga automatiska säkerhetskopior. Om tjänsten uppgraderas till en prenumeration med automatiska säkerhetskopior kan raderade uppgifter finnas kvar i dem en kort tid (vanligtvis några dagar) tills de skrivs över.</li>
-      <li><b>Presentidéer.</b> Titlar och förslag sparas inte hos oss. Räknaren över använda omgångar sparas så länge familjen finns.</li>
+      <li><b>Presentidéer.</b> Förslag sparas inte hos oss. Räknaren över använda omgångar och de vuxnas svar på förslag sparas tills en vuxen raderar dem, eller tills personen eller familjen raderas.</li>
       <li><b>Loggar</b> hos leverantörerna raderas enligt deras egna regler.</li>
       <li><b>Enheter utan familj.</b> Om du har öppnat appen men aldrig skapat eller gått med i en familj sparas bara ett anonymt id. Det kan raderas om du ber om det.</li>
     </ul>

@@ -434,6 +434,32 @@ update public.idea_rounds set created_at = created_at - interval '40 days' where
 select test.login('55555555-5555-5555-5555-555555555555');
 select test.eq('nye runder en ny måned: grænsen nulstilles', (public.idea_status(:'fid')::jsonb ->> 'left')::int, 10);
 
+\echo '--- 7e. Feedback på gaveidéer ---'
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('voksen kan gemme "har allerede"', test.affected(format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_vincent', 'Magnetisk byggesæt', 'has')), 1::bigint);
+select test.eq('voksen kan gemme "ikke relevant" med grund og tekst', test.affected(format('insert into public.idea_feedback (family_id, person_id, title, verdict, reason_code, reason_text) values (%L, %L, %L, %L, %L, %L)', :'fid', :'p_vincent', 'Fodboldtrøje', 'irrelevant', 'not_interested', 'Hader fodbold')), 1::bigint);
+select test.eq('voksne kan læse noterne', (select count(*) from public.idea_feedback where person_id = :'p_vincent'), 2::bigint);
+select test.fails('ugyldig dom afvises', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_vincent', 'X', 'maybe'));
+select test.fails('ugyldig grund afvises', format('insert into public.idea_feedback (family_id, person_id, title, verdict, reason_code) values (%L, %L, %L, %L, %L)', :'fid', :'p_vincent', 'X', 'irrelevant', 'hacker'));
+select test.fails('for lang tekst afvises', format('insert into public.idea_feedback (family_id, person_id, title, verdict, reason_text) values (%L, %L, %L, %L, %L)', :'fid', :'p_vincent', 'X', 'irrelevant', repeat('x', 61)));
+select test.fails('kan ikke gemme noter om en gæst', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_mormor', 'X', 'has'));
+select test.fails('person fra en anden familie afvises', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, (select id from public.people where family_id = %L limit 1), %L, %L)', :'fid', :'fid2', 'X', 'has')) where true;
+select test.login(:fremmed);
+select test.eq('fremmed kan ikke læse noterne', (select count(*) from public.idea_feedback), 0::bigint);
+select test.fails('fremmed kan ikke gemme noter i andres familie', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_vincent', 'X', 'has'));
+select test.login('77777777-7777-7777-7777-777777777777');
+select test.eq('gæst kan ikke læse noterne', (select count(*) from public.idea_feedback), 0::bigint);
+select test.fails('gæst kan ikke gemme noter', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_vincent', 'X', 'has'));
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('voksen kan slette en note', test.affected(format('delete from public.idea_feedback where person_id = %L and title = %L', :'p_vincent', 'Fodboldtrøje')), 1::bigint);
+reset role;
+insert into public.idea_feedback (family_id, person_id, title, verdict) select :'fid', :'p_vincent', 'Idé ' || g, 'has' from generate_series(1, 59) g;
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.fails('højst 60 noter pr. person', format('insert into public.idea_feedback (family_id, person_id, title, verdict) values (%L, %L, %L, %L)', :'fid', :'p_vincent', 'En for meget', 'has'));
+reset role;
+delete from public.people where id = :'p_vincent';
+select test.eq('noterne slettes sammen med personen', (select count(*) from public.idea_feedback where person_id = :'p_vincent'), 0::bigint);
+
 \echo '--- 8. Sletning (GDPR) ---'
 select test.login('55555555-5555-5555-5555-555555555555');
 select public.delete_family(:'fid');
