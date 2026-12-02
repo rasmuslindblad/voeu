@@ -53,13 +53,12 @@
   // Sprogvælger (vises ved velkomst, gæste-tilmelding og i indstillinger)
   const langSelect = () => `<label class="langsel"><span class="langface" aria-hidden="true">🌐 ${LANG.toUpperCase()}</span><select aria-label="Sprog / Language / Språk" data-change="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
   // Logo: segl med navn, stjerne og udtalen /vø/ buet langs bunden. Lille mærke (V i ring) til topbjælken og app-ikonet.
-  const sealHtml = (px = 150) => `<div class="seal" style="width:${px}px;height:${px}px"><svg viewBox="0 0 210 210" width="${px}" height="${px}" role="img" aria-label="Voeu">
-    <defs><path id="sealarc" d="M 33 105 A 72 72 0 0 0 177 105"/></defs>
-    <circle cx="105" cy="105" r="98" fill="none" stroke="#a98450" stroke-width="1.2"/><circle cx="105" cy="105" r="90" fill="none" stroke="#1f4b3a" stroke-width="2.2"/>
-    <text x="105" y="52" text-anchor="middle" font-size="22" fill="#a98450">✦</text>
-    <text x="105" y="118" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="600" font-size="58" fill="#1f4b3a">Voeu</text>
-    <text font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-size="19" fill="#6c7068" letter-spacing="3"><textPath href="#sealarc" startOffset="50%" text-anchor="middle">/vø/ · ${esc(T("et ønske"))}</textPath></text></svg></div>`;
-  const markHtml = (px = 34) => `<svg class="mark" viewBox="0 0 210 210" width="${px}" height="${px}" aria-hidden="true"><circle cx="105" cy="105" r="98" fill="none" stroke="#a98450" stroke-width="7"/><circle cx="105" cy="105" r="86" fill="none" stroke="#1f4b3a" stroke-width="12"/><text x="105" y="140" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="600" font-size="112" fill="#1f4b3a">V</text><text x="105" y="62" text-anchor="middle" font-size="38" fill="#a98450">✦</text></svg>`;
+  const sealHtml = (px = 150, full = true) => `<div class="seal" style="width:${px}px;height:${px}px"><svg viewBox="0 0 210 210" width="${px}" height="${px}" role="img" aria-label="Voeu">
+    ${full ? `<defs><path id="sealarc" d="M 33 105 A 72 72 0 0 0 177 105"/></defs>` : ""}
+    <circle cx="105" cy="105" r="98" fill="none" stroke="#a98450" stroke-width="${full ? 1.2 : 3}"/><circle cx="105" cy="105" r="90" fill="none" stroke="#1f4b3a" stroke-width="${full ? 2.2 : 6}"/>
+    <text x="105" y="${full ? 52 : 62}" text-anchor="middle" font-size="${full ? 22 : 34}" fill="#a98450">✦</text>
+    <text x="105" y="${full ? 118 : 136}" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="600" font-size="${full ? 58 : 66}" fill="#1f4b3a">Voeu</text>
+    ${full ? `<text font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-size="19" fill="#6c7068" letter-spacing="3"><textPath href="#sealarc" startOffset="50%" text-anchor="middle">/vø/ · ${esc(T("et ønske"))}</textPath></text>` : ""}</svg></div>`;
   const eventName = (e) => {
     if (e.kind === "christmas" && e.name === "Jul") return T("Jul");
     const p = e.kind === "birthday" && e.person_id && S.people.find((x) => x.id === e.person_id);
@@ -374,7 +373,7 @@
     root().innerHTML = `
       <header class="top">
         <div class="topbar">
-          <span class="brandmark">${markHtml(34)}<span class="brand">Voeu</span></span>
+          ${sealHtml(52, false)}
           <div class="topacts">
             ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="${esc(T("Del ønskelisterne"))}">${SHARE}<span>${T("Del")}</span></button>` : ""}
             <button class="me" data-act="settings" aria-label="${esc(T("Indstillinger for {name}", { name: S.me.person_name }))}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
@@ -716,7 +715,7 @@
     }).join("");
     root().innerHTML = `
       <div class="page">
-        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Del")}</h1></div>
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Del")}</h1><span class="grow"></span>${sealHtml(44, false)}</div>
         <p class="lead" style="color:var(--ink-soft)">${T("Del ønskelisterne med familie og venner. Gæster kan se og reservere, men ikke redigere.")}</p>
         <section class="card section"><h2>${T("Del med gæster")}</h2>
           <h3 style="font-size:1.2rem">${T("Hele familien")}</h3>
@@ -767,7 +766,7 @@
        <div class="acts">${adult ? `<button class="btn small danger" data-act="del-event" data-id="${e.id}">${T("Fjern")}</button>` : ""}</div></div>`).join("");
     root().innerHTML = `
       <div class="page">
-        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Indstillinger")}</h1><span class="grow"></span>${langSelect()}</div>
+        <div class="pagehead"><button class="iconbtn" data-act="home" aria-label="${esc(T("Tilbage"))}">←</button><h1>${T("Indstillinger")}</h1><span class="grow"></span>${langSelect()}${sealHtml(44, false)}</div>
 
         <section class="card section"><h2>${T("Mig")}</h2>
           <p>${T("Du er {name} i {family} ({role}).", { name: `<b>${esc(S.me.person_name)}</b>`, family: `<b>${esc(S.family.name)}</b>`, role: esc(kindLabel(S.me.kind).toLowerCase() + (owner ? T(", ejer") : "")) })}</p>
@@ -971,7 +970,7 @@
       root().innerHTML = `<div class="center"><div class="card panel">${sealHtml(100)}<h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
       return;
     }
-    root().innerHTML = `<div class="page"><div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Support</h1></div>
+    root().innerHTML = `<div class="page"><div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Support</h1><span class="grow"></span>${sealHtml(44, false)}</div>
       <section class="card section"><h2>Find person</h2>
         <form data-form="admin-find"><label>Familie- eller personnavn<input name="q" type="text" minlength="2" required></label><p class="err" data-err></p><button class="btn primary" type="submit">Søg</button></form>
         <div id="admin-results" class="rows"></div>

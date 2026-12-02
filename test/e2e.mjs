@@ -38,7 +38,7 @@ await A.page.fill("[name=me]", "Maria");
 await A.page.click("form[data-form=create-family] button[type=submit]");
 await A.page.waitForSelector(".tabs");
 check("familie oprettet, Maria har sin fane", (await tabs(A.page)).join() === "Maria", (await tabs(A.page)).join());
-check("topbjælken har det lille V-mærke og navnet", (await A.page.locator(".brandmark svg.mark").count()) === 1 && (await txt(A.page, ".brandmark .brand")).trim() === "Voeu");
+check("topbjælken har det lille segl (ring, stjerne og navn)", (await A.page.locator(".topbar .seal svg").count()) === 1 && (await txt(A.page, ".topbar .seal text:nth-of-type(2)")).trim() === "Voeu");
 await A.page.waitForSelector("#countdown .cd");
 check("nedtælling til Jul vises (4 enheder)", (await A.page.locator("#countdown .cd").count()) === 4);
 const nums = await A.page.locator("#countdown .n").allInnerTexts();

@@ -277,5 +277,7 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 /* Logo: segl (velkomst) og lille mærke (topbjælke) */
 .seal { margin: 0 auto; }
 .seal svg { display: block; }
-.brandmark { display: inline-flex; align-items: center; gap: 8px; }
-.brandmark .mark { flex: none; }
+.topbar .seal { flex: none; margin: 0; }
+.pagehead .seal { flex: none; margin: 0 0 0 4px; }
+.pagehead .grow { flex: 1; }
+.legalseal { display: block; margin: 0 auto 6px; }
