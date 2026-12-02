@@ -273,3 +273,9 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .check { display:flex; gap:12px; align-items:flex-start; cursor:pointer; padding:6px 0; }
 .check input { margin-top:5px; width:20px; height:20px; flex:none; accent-color:var(--green); }
 .check small { color:var(--ink-soft); line-height:1.4; }
+
+/* Udtale under logoet: /vø/ (fra fransk vœu) */
+.pron { font-family: var(--serif); font-style: italic; color: var(--ink-soft); text-align: center; letter-spacing: .04em; line-height: 1.1; margin-top: -10px; font-size: 1rem; }
+.brandwrap { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.brandwrap .pron { text-align: left; font-size: .75rem; margin: 2px 0 0 2px; }
+.panel .brand + .pron { margin-top: -12px; }

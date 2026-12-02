@@ -205,7 +205,7 @@
   const root = () => $("#root");
   const renderLoading = () => { root().innerHTML = `<div class="center"><div class="spinner" aria-label="${esc(T("Indlæser"))}"></div></div>`; };
   function renderFatal(msg) {
-    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="lead">${T("Noget gik galt.")}</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">${T("Prøv igen")}</button></div></div>`;
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><div class="pron" aria-hidden="true">/vø/</div><p class="lead">${T("Noget gik galt.")}</p><p class="err" role="alert">${esc(msg)}</p><button class="btn primary wide" data-act="reload">${T("Prøv igen")}</button></div></div>`;
   }
 
 
@@ -274,7 +274,7 @@
   function renderWelcome() {
     root().innerHTML = `
       <div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">
-        <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
+        <div class="brand" style="text-align:center">Voeu<i>✦</i></div><div class="pron" aria-hidden="true">/vø/</div>
         <h1>${T("Velkommen")}</h1>
         <p class="lead">${T("Ønskelister for hele familien. Ingen login, ingen reklamer.")}</p>
         ${filmHtml()}
@@ -305,7 +305,7 @@
       toast(T("Velkommen!"));
       await route();
     } catch (e) {
-      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der inviterede dig, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><div class="pron" aria-hidden="true">/vø/</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der inviterede dig, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
     }
   }
 
@@ -315,7 +315,7 @@
     let info;
     try { info = await q(sb.rpc("guest_link_info", { p_token: token })); }
     catch (e) {
-      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der delte det, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><div class="pron" aria-hidden="true">/vø/</div><h1>${T("Linket virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Bed den, der delte det, om et nyt link.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
       return;
     }
     if (info.already_member) {
@@ -325,7 +325,7 @@
       return route();
     }
     root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">
-      <div class="brand" style="text-align:center">Voeu<i>✦</i></div>
+      <div class="brand" style="text-align:center">Voeu<i>✦</i></div><div class="pron" aria-hidden="true">/vø/</div>
       <h1>${T("Hej!")}</h1>
       <p class="lead">${info.scope_name
         ? T("Du er inviteret til {list} i familien {family}. Her kan du se listen og reservere gaver.", { list: `<b>${esc(T("{name} ønskeliste", { name: genitive(info.scope_name) }))}</b>`, family: `<b>${esc(info.family_name)}</b>` })
@@ -366,7 +366,7 @@
     root().innerHTML = `
       <header class="top">
         <div class="topbar">
-          <span class="brand">Voeu<i>✦</i></span>
+          <span class="brandwrap"><span class="brand">Voeu<i>✦</i></span><span class="pron" aria-hidden="true">/vø/</span></span>
           <div class="topacts">
             ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="${esc(T("Del ønskelisterne"))}">${SHARE}<span>${T("Del")}</span></button>` : ""}
             <button class="me" data-act="settings" aria-label="${esc(T("Indstillinger for {name}", { name: S.me.person_name }))}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
@@ -662,7 +662,7 @@
   function renderShare() {
     const owner = S.me.is_owner;
     if (!S.guestToken) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><p class="err" role="alert">${T("Kunne ikke hente delelinkene. Prøv igen.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><div class="pron" aria-hidden="true">/vø/</div><p class="err" role="alert">${T("Kunne ikke hente delelinkene. Prøv igen.")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
       return;
     }
     const guests = S.people.filter((p) => p.kind === "guest").map((p) => {
@@ -924,7 +924,7 @@
     const isAdmin = await q(sb.rpc("is_platform_admin"));
     S.feedback = isAdmin ? ((await q(sb.rpc("admin_list_feedback"))) || []) : [];
     if (!isAdmin) {
-      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
+      root().innerHTML = `<div class="center"><div class="card panel"><div class="brand" style="text-align:center">Voeu</div><div class="pron" aria-hidden="true">/vø/</div><h1>Ingen adgang</h1><button class="btn primary wide" data-act="home">Til forsiden</button></div></div>`;
       return;
     }
     root().innerHTML = `<div class="page"><div class="pagehead"><button class="iconbtn" data-act="home" aria-label="Tilbage">←</button><h1>Support</h1></div>
