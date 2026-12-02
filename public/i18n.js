@@ -2,6 +2,7 @@
  * Pladsholdere ({name}) og HTML (<b>, <i>) skal være ens i alle sprog. Det tjekkes af test/i18n.test.mjs. */
 window.I18N = {
   en: {
+    "et ønske": "a wish",
     // Feedback på idéer
     "Ikke interesseret": "Not interested",
     "For dyr": "Too expensive",
@@ -347,6 +348,7 @@ window.I18N = {
   },
 
   sv: {
+    "et ønske": "en önskan",
     // Feedback på idéer
     "Ikke interesseret": "Inte intresserad",
     "For dyr": "För dyrt",
