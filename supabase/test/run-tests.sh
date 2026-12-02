@@ -13,4 +13,5 @@ psql -v ON_ERROR_STOP=1 -q -d $DB -f ../004_share_links_countdown_feedback.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../005_guest_lockdown.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../006_privacy.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../007_gift_ideas.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../008_recovery_no_expiry.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f rls_test.sql 2>&1

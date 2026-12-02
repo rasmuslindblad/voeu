@@ -368,9 +368,9 @@
         <div class="topbar">
           <span class="brand">Voeu<i>✦</i></span>
           <div class="topacts">
-            ${langSelect()}
             ${isAdult() ? `<button class="sharebtn" data-act="share-page" aria-label="${esc(T("Del ønskelisterne"))}">${SHARE}<span>${T("Del")}</span></button>` : ""}
             <button class="me" data-act="settings" aria-label="${esc(T("Indstillinger for {name}", { name: S.me.person_name }))}"><span class="who">${esc(S.me.person_name)}</span>${GEAR}</button>
+            ${langSelect()}
           </div>
         </div>
         <h1 class="famtitle">${switcher}</h1>
@@ -907,10 +907,11 @@
     } catch {}
   }
 
-  function showLink(title, token, who) {
+  function showLink(title, token, who, self) {
     const url = `${location.origin}${location.pathname}#/join/${token}`;
     $("#dlg").innerHTML = `<div class="card dlg"><h3>${esc(title)}</h3>
-      <p>${T("Send dette link til {who}. Det virker <b>kun én gang</b> og udløber om 14 dage. Den, der åbner det, bliver {who2} på sin enhed.", { who: `<b>${esc(who)}</b>`, who2: esc(who) })}</p>
+      <p>${self ? T("Gem dette link et sikkert sted, hvor kun du kan komme til det. Det virker <b>kun én gang</b>, men udløber ikke. Åbner du det på en ny enhed, bliver den enhed dig.")
+        : T("Send dette link til {who}. Det virker <b>kun én gang</b> og udløber om 14 dage. Den, der åbner det, bliver {who2} på sin enhed.", { who: `<b>${esc(who)}</b>`, who2: esc(who) })}</p>
       <div class="mono" id="linkbox">${esc(url)}</div>
       <div class="dlg-actions"><button class="btn" data-act="close">${T("Luk")}</button><span class="grow"></span>
         ${navigator.share ? `<button class="btn" data-act="share" data-text="${esc(url)}">${T("Del …")}</button>` : ""}
@@ -987,7 +988,7 @@
       case "invite": {
         const p = personById(id);
         const token = await attempt(() => q(sb.rpc("create_invite", { p_person_id: id })));
-        if (token) showLink(id === S.me.person_id ? T("Gendannelseslink") : T("Invitationslink"), token, id === S.me.person_id ? T("dig") : p.name);
+        if (token) showLink(id === S.me.person_id ? T("Gendannelseslink") : T("Invitationslink"), token, id === S.me.person_id ? T("dig") : p.name, id === S.me.person_id);
         return;
       }
       case "admin-invite": {

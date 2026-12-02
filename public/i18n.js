@@ -2,6 +2,7 @@
  * Pladsholdere ({name}) og HTML (<b>, <i>) skal være ens i alle sprog. Det tjekkes af test/i18n.test.mjs. */
 window.I18N = {
   en: {
+    "Gem dette link et sikkert sted, hvor kun du kan komme til det. Det virker <b>kun én gang</b>, men udløber ikke. Åbner du det på en ny enhed, bliver den enhed dig.": "Keep this link somewhere safe where only you can get to it. It works <b>only once</b>, but does not expire. If you open it on a new device, that device becomes you.",
     // Gaveidéer
     "Giv mig idéer til {name}": "Give me ideas for {name}",
     "Idéer til {name}": "Ideas for {name}",
@@ -328,6 +329,7 @@ window.I18N = {
   },
 
   sv: {
+    "Gem dette link et sikkert sted, hvor kun du kan komme til det. Det virker <b>kun én gang</b>, men udløber ikke. Åbner du det på en ny enhed, bliver den enhed dig.": "Spara den här länken på ett säkert ställe där bara du kommer åt den. Den fungerar <b>bara en gång</b>, men går inte ut. Öppnar du den på en ny enhet blir den enheten du.",
     // Gaveidéer
     "Giv mig idéer til {name}": "Ge mig idéer till {name}",
     "Idéer til {name}": "Idéer till {name}",

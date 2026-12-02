@@ -354,6 +354,16 @@ select test.eq('det fælles ønske består, fordi Maria stadig er modtager', (se
 \echo '--- 7. Gendannelse efter tabt telefon ---'
 select test.login(:maria);
 select public.create_invite(:'p_maria') as tok_gen \gset
+reset role;
+select test.eq('gendannelseslink udløber ikke', (select invite_expires is null from public.people where id = :'p_maria'), true);
+select test.login(:maria);
+select public.create_invite(:'p_rasmus') as tok_ras2 \gset
+reset role;
+select test.eq('invitation til en anden udløber om ca. 14 dage', (select invite_expires between now() + interval '13 days' and now() + interval '15 days' from public.people where id = :'p_rasmus'), true);
+update public.people set invite_expires = now() - interval '1 minute' where id = :'p_rasmus';
+select test.login('99999999-9999-9999-9999-999999999999');
+select test.fails('udløbet invitation virker ikke', format('select public.claim_invite(%L)', :'tok_ras2'));
+select test.login(:maria);
 select test.login('55555555-5555-5555-5555-555555555555');
 select public.claim_invite(:'tok_gen');
 select test.eq('ny enhed er nu Maria', (select person_name from public.my_memberships()), 'Maria'::text);

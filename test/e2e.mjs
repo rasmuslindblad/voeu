@@ -490,6 +490,20 @@ await A.page.waitForSelector(".tabs");
 check("gendannelseslinket giver ejeren adgang igen", (await txt(A.page, ".me .who")).trim() === "Maria" && (await A.page.locator("[data-act=share-page]").count()) === 1);
 check("...som ejer (kan se alle lister og Del-knappen)", (await tabs(A.page)).join() === "Maria,Rasmus,Vincent", (await tabs(A.page)).join());
 
+/* ---------------- Gendannelseslink udløber ikke; sprogvælger til højre for navnet ---------------- */
+await home(A.page);
+{
+  const me = await A.page.locator(".me").boundingBox(), ls2 = await A.page.locator(".topacts .langsel").boundingBox();
+  check("sprogvælgeren står til højre for brugerens navn", !!me && !!ls2 && ls2.x >= me.x + me.width - 1 && ls2.x + ls2.width > 380, JSON.stringify({ me, ls2 }));
+}
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-act=invite]");
+await A.page.click("[data-act=invite]");
+await A.page.waitForSelector("#linkbox");
+check("gendannelseslinket siger, at det ikke udløber", await has(A.page, "udløber ikke", "#dlg") && !(await has(A.page, "14 dage", "#dlg")));
+check("gendannelseslinket har ingen udløbsdato i databasen", sql("select count(*) from public.people where invite_hash is not null and invite_expires is null") === "1");
+await A.page.click("#dlg [data-act=close]");
+
 /* ---------------- Gaveidéer (AI) ---------------- */
 await home(A.page);
 check("idéknappen vises ikke, før ejeren har slået funktionen til", (await A.page.locator("[data-act=ideas]").count()) === 0);

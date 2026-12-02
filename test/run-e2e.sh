@@ -8,7 +8,7 @@ DIR=$(pwd)
 NODE=$(command -v node)
 DB=voeu_e2e
 su postgres -c "psql -v ON_ERROR_STOP=1 -q -d postgres -c 'drop database if exists $DB' -c 'create database $DB'"
-for f in "$DIR/../supabase/test/stub.sql" "$DIR/../supabase/001_schema.sql" "$DIR/../supabase/002_platform_admin.sql" "$DIR/../supabase/003_guest_link.sql" "$DIR/../supabase/004_share_links_countdown_feedback.sql" "$DIR/../supabase/005_guest_lockdown.sql" "$DIR/../supabase/006_privacy.sql" "$DIR/../supabase/007_gift_ideas.sql"; do
+for f in "$DIR/../supabase/test/stub.sql" "$DIR/../supabase/001_schema.sql" "$DIR/../supabase/002_platform_admin.sql" "$DIR/../supabase/003_guest_link.sql" "$DIR/../supabase/004_share_links_countdown_feedback.sql" "$DIR/../supabase/005_guest_lockdown.sql" "$DIR/../supabase/006_privacy.sql" "$DIR/../supabase/007_gift_ideas.sql" "$DIR/../supabase/008_recovery_no_expiry.sql"; do
   su postgres -c "psql -v ON_ERROR_STOP=1 -q -d $DB -f $f" >/dev/null
 done
 su postgres -c "cd $DIR && CSP=1 PGDATABASE=$DB $NODE server.mjs" >/tmp/voeu-server.log 2>&1 &
