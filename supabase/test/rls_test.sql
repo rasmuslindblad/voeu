@@ -460,6 +460,103 @@ reset role;
 delete from public.people where id = :'p_vincent';
 select test.eq('noterne slettes sammen med personen', (select count(*) from public.idea_feedback where person_id = :'p_vincent'), 0::bigint);
 
+\echo '--- 7f. Flere enheder pr. person ---'
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('uden alias er app_uid() enhedens eget id', public.app_uid(), '55555555-5555-5555-5555-555555555555'::uuid);
+select public.create_device_code()::jsonb ->> 'code' as dcode \gset
+select test.eq('koden har 10 tegn', length(:'dcode'), 10);
+reset role;
+select test.eq('selve koden gemmes ikke (kun hash)', (select count(*) from public.device_codes where code_hash = :'dcode'), 0::bigint);
+select test.login('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
+select test.eq('ny enhed har ingen adgang først', (select count(*) from public.my_memberships()), 0::bigint);
+select test.eq('forkert kode afvises', (public.redeem_device_code('ABCDEFGHJK', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.eq('rigtig kode (med bindestreg og små bogstaver) tilføjer enheden', (public.redeem_device_code(lower(substr(:'dcode', 1, 5)) || '-' || substr(:'dcode', 6), 'iPhone Safari')::jsonb ->> 'families')::int, 1);
+select test.eq('ny enhed ser nu familien', (select count(*) from public.my_memberships()), 1::bigint);
+select test.eq('...og er ejer (præcis som første enhed)', public.is_family_owner(:'fid'), true);
+select test.eq('app_uid() er identiteten', public.app_uid(), '55555555-5555-5555-5555-555555555555'::uuid);
+insert into public.wishes (family_id, title) values (:'fid', 'Fra ekstra enhed') returning id as w_dev \gset
+reset role;
+select test.eq('ønske oprettet fra ekstra enhed tilhører identiteten', (select created_by from public.wishes where id = :'w_dev'), '55555555-5555-5555-5555-555555555555'::uuid);
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('første enhed ser ønsket fra den anden', (select count(*) from public.wishes where id = :'w_dev'), 1::bigint);
+select test.login('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3');
+select test.eq('koden kan kun bruges én gang', (public.redeem_device_code(:'dcode', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.login('55555555-5555-5555-5555-555555555555');
+select public.create_device_code()::jsonb ->> 'code' as dcode2 \gset
+reset role;
+update public.device_codes set expires_at = now() - interval '1 second';
+select test.login('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3');
+select test.eq('udløbet kode afvises', (public.redeem_device_code(:'dcode2', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.login('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
+select public.create_device_code()::jsonb ->> 'code' as dcode3 \gset
+select test.login('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3');
+select public.redeem_device_code(:'dcode3', 'Computer');
+select test.eq('en ekstra enhed kan selv lave en kode, og den tredje enhed kommer ind', (select count(*) from public.my_memberships()), 1::bigint);
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('oversigt: første enhed + 2 ekstra', (select count(*) from public.my_devices()), 3::bigint);
+select test.eq('oversigten markerer, at dette er den første enhed', (select is_this from public.my_devices() where is_main), true);
+select test.fails('en enhed kan ikke bruge sin egen identitets kode', format('select public.redeem_device_code(%L, %L)', (public.create_device_code()::jsonb ->> 'code'), 'x'));
+select test.login('77777777-7777-7777-7777-777777777777');
+select public.create_device_code()::jsonb ->> 'code' as dcode_g \gset
+select test.login('55555555-5555-5555-5555-555555555555');
+select public.create_device_code()::jsonb ->> 'code' as dcode4 \gset
+select test.login('77777777-7777-7777-7777-777777777777');
+select test.fails('enhed, der allerede er med i en familie, kan ikke tilføjes til en anden identitet', format('select public.redeem_device_code(%L, %L)', :'dcode4', 'x'));
+select test.login('a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5');
+select test.eq('forsøg 1', (public.redeem_device_code('AAAAAAAAAA', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.eq('forsøg 2', (public.redeem_device_code('AAAAAAAAAB', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.eq('forsøg 3', (public.redeem_device_code('AAAAAAAAAC', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.eq('forsøg 4', (public.redeem_device_code('AAAAAAAAAD', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.eq('forsøg 5', (public.redeem_device_code('AAAAAAAAAE', 'x')::jsonb ->> 'ok')::boolean, false);
+select test.fails('efter 5 forkerte forsøg afvises også den rigtige kode (begrænsning)', format('select public.redeem_device_code(%L, %L)', :'dcode4', 'x'));
+select test.eq('begrænsningen gav ikke adgang', (select count(*) from public.my_memberships()), 0::bigint);
+reset role;
+delete from public.device_code_fails;
+select test.login('a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5');
+select test.fails('klienter kan ikke læse device_links', 'select * from public.device_links');
+select test.fails('klienter kan ikke læse device_codes', 'select * from public.device_codes');
+select test.fails('klienter kan ikke indsætte alias selv', format('insert into public.device_links (device_uid, identity_uid) values (%L, %L)', 'a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5', '55555555-5555-5555-5555-555555555555'));
+reset role;
+insert into public.device_links (device_uid, identity_uid) select gen_random_uuid(), '55555555-5555-5555-5555-555555555555'::uuid from generate_series(1, 3);
+select test.eq('der er nu 5 ekstra enheder', (select count(*) from public.device_links where identity_uid = '55555555-5555-5555-5555-555555555555'::uuid), 5::bigint);
+select test.login('55555555-5555-5555-5555-555555555555');
+select public.create_device_code()::jsonb ->> 'code' as dcode5 \gset
+select test.login('a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5');
+select test.fails('højst 5 ekstra enheder', format('select public.redeem_device_code(%L, %L)', :'dcode5', 'x'));
+reset role;
+delete from public.device_links where label is null;
+select test.login('55555555-5555-5555-5555-555555555555');
+select id as dev_id from public.my_devices() where label = 'iPhone Safari' \gset
+select public.remove_device(:'dev_id');
+select test.login('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
+select test.eq('fjernet enhed har mistet adgangen', (select count(*) from public.my_memberships()), 0::bigint);
+select test.eq('...og er blevet en almindelig ny enhed', public.app_uid(), 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'::uuid);
+select test.login('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3');
+select public.forget_this_device();
+select test.eq('"log ud" fjerner enhedens alias', (select count(*) from public.my_memberships()), 0::bigint);
+select test.login('55555555-5555-5555-5555-555555555555');
+select test.eq('oversigt: kun den første enhed er tilbage', (select count(*) from public.my_devices()), 1::bigint);
+select test.eq('ejeren har stadig fuld adgang', public.is_family_owner(:'fid'), true);
+
+-- Gendannelseslink flytter personen og logger alle gamle enheder ud (inkl. alias)
+select test.login(:fremmed);
+select public.create_device_code()::jsonb ->> 'code' as dcode6 \gset
+select test.login('a7a7a7a7-a7a7-a7a7-a7a7-a7a7a7a7a7a7');
+select public.redeem_device_code(:'dcode6', 'Tablet');
+select test.eq('fremmeds ekstra enhed ser familien', (select count(*) from public.my_memberships()), 1::bigint);
+select id as p_fremmed from public.people where family_id = :'fid2' and is_owner \gset
+select test.login(:fremmed);
+select public.create_invite(:'p_fremmed') as tok_frem \gset
+select test.login('a8a8a8a8-a8a8-a8a8-a8a8-a8a8a8a8a8a8');
+select public.claim_invite(:'tok_frem');
+select test.eq('ny enhed via gendannelseslink er nu personen', (select count(*) from public.my_memberships()), 1::bigint);
+select test.login(:fremmed);
+select test.eq('den gamle enhed har mistet adgangen', (select count(*) from public.my_memberships()), 0::bigint);
+select test.login('a7a7a7a7-a7a7-a7a7-a7a7-a7a7a7a7a7a7');
+select test.eq('...og dens ekstra enhed også', (select count(*) from public.my_memberships()), 0::bigint);
+select test.login('a8a8a8a8-a8a8-a8a8-a8a8-a8a8a8a8a8a8');
+select test.eq('den nye enhed er ejer af sin familie', public.is_family_owner(:'fid2'), true);
+
 \echo '--- 8. Sletning (GDPR) ---'
 select test.login('55555555-5555-5555-5555-555555555555');
 select public.delete_family(:'fid');

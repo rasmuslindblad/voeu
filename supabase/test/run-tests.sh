@@ -15,4 +15,5 @@ psql -v ON_ERROR_STOP=1 -q -d $DB -f ../006_privacy.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../007_gift_ideas.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../008_recovery_no_expiry.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../009_idea_feedback.sql
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../010_multi_device.sql
 psql -v ON_ERROR_STOP=1 -q -d $DB -f rls_test.sql 2>&1

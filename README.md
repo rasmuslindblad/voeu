@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (190 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
+# Hele appen i en rigtig browser mod lokal Postgres (202 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -99,6 +99,15 @@ Netlify-funktionen `netlify/functions/ideas.mjs` kalder Anthropic. Der sendes ku
 3. Netlify → Site configuration → Environment variables → tilføj `ANTHROPIC_API_KEY` (markér som hemmelig/secret) og gem. Valgfrit: `ANTHROPIC_MODEL` (standard `claude-haiku-5-5`).
 4. Deploy igen (Deploys → Trigger deploy), og slå funktionen til i appen.
 Uden nøglen svarer funktionen blot, at idéer ikke er sat op endnu.
+
+## Flere enheder (log ind på en anden enhed)
+En person har en *identitet* (`people.user_id`), og hver enhed er en anonym bruger. En ekstra enhed får et alias (`device_links`), og alle regler bruger `public.app_uid()` (identiteten) i stedet for `auth.uid()` (`supabase/010_multi_device.sql`, kør efter 001–009). **Nye SQL-funktioner og regler skal bruge `public.app_uid()`.**
+
+- Under Indstillinger → Enheder laver man en engangskode (10 tegn, gælder 10 minutter, gemmes kun som hash) med QR-kode. På den nye enhed skrives koden i feltet *Har du fået et link eller en kode?* (eller QR-linket `#/code/KODE` åbnes).
+- Højst 5 ekstra enheder. 5 forkerte forsøg pr. enhed pr. 10 minutter (og 300 i alt) giver en pause. Enheder kan fjernes i oversigten, og *Log ud* fjerner enhedens alias.
+- En app på hjemmeskærmen på iPhone har egen lagring og er derfor en ny enhed; installationsvejledningen advarer og tilbyder en kode.
+- Gendannelseslinket (efter en tabt telefon) er uændret: det *flytter* personen til den nye enhed og logger alle andre enheder ud.
+- QR-koder laves med det indlejrede `public/vendor/qrcode.js` (qrcode-generator, MIT).
 
 ## Kendte begrænsninger og næste skridt
 - **Ejerens tabte telefon:** Ejeren bør gemme et *Gendannelseslink* (Indstillinger). Ellers kræves support.

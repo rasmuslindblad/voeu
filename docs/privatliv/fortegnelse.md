@@ -42,6 +42,15 @@ Sidst opdateret: 30. november 2026 · Ansvarlig: Rasmus Lindblad Sørensen (priv
 | **Modtagere** | Anthropic (databehandler, USA); Netlify (funktionen), Supabase (tæller) |
 | **Opbevaring** | Forslag gemmes ikke af Voeu. Tæller og svar slettes af voksne eller sammen med personen/familien |
 
+## 3c. Flere enheder
+| | |
+|---|---|
+| **Formål** | Lade en person bruge Voeu på flere enheder (telefon, tablet, computer, app på hjemmeskærm) uden adgangskode |
+| **Oplysninger** | Enhedens anonyme id knyttet til personens identitet, grov betegnelse (≤ 40 tegn, fx "iPhone · Safari"), tidspunkt. Engangskoder (kun hash, 10 min). Mislykkede kodeforsøg (slettes efter 1 time) |
+| **Retsgrundlag** | Art. 6, stk. 1, litra b |
+| **Modtagere** | Supabase |
+| **Opbevaring** | Indtil enheden fjernes/logges ud, eller personen/familien slettes (identiteten forsvinder fra people) |
+
 ## 4. Tekniske logfiler hos leverandører
 | | |
 |---|---|

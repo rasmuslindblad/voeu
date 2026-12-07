@@ -506,6 +506,76 @@ check("gendannelseslinket siger, at det ikke udløber", await has(A.page, "udlø
 check("gendannelseslinket har ingen udløbsdato i databasen", sql("select count(*) from public.people where invite_hash is not null and invite_expires is null") === "1");
 await A.page.click("#dlg [data-act=close]");
 
+/* ---------------- Flere enheder: log ind på en anden enhed ---------------- */
+await home(A.page);
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("#devlist .prow");
+check("Enheder: oversigten viser kun den første enhed", await has(A.page, "Første enhed", "#devlist") && (await A.page.locator("#devlist .prow").count()) === 1 && (await A.page.locator("#devlist .tag").textContent()).includes("denne enhed"));
+await A.page.click("[data-act=device-code]");
+await A.page.waitForSelector("#devcode");
+const dcode = (await A.page.locator("#devcode").innerText()).trim();
+check("engangskode vises (ABCD-EFGH-JK) med QR og nedtælling", /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}$/.test(dcode) && (await A.page.locator(".qrbox svg").count()) === 1 && /Gælder i \d+:\d\d/.test(await txt(A.page, "#devleft")), dcode);
+await shot(A.page, "17-enhedskode");
+const M2 = await device("Marias computer");
+await M2.page.goto(BASE);
+await M2.page.waitForSelector("form[data-form=paste-link]");
+await M2.page.fill("[name=link]", "abcdefghjk");
+await M2.page.click("form[data-form=paste-link] button[type=submit]");
+await M2.page.waitForSelector("text=Koden virker ikke");
+check("forkert kode giver en tydelig fejl", await has(M2.page, "Koden virker ikke"));
+await M2.page.goto(BASE + "#/");
+await M2.page.reload();
+await M2.page.waitForSelector("form[data-form=paste-link]");
+await M2.page.fill("[name=link]", dcode.toLowerCase());
+await M2.page.click("form[data-form=paste-link] button[type=submit]");
+await M2.page.waitForSelector(".tabs");
+check("koden giver adgang på den nye enhed (som Maria, ejer)", (await txt(M2.page, ".me .who")).trim() === "Maria" && (await M2.page.locator("[data-act=share-page]").count()) === 1);
+await A.page.click("#dlg [data-act=close]");
+check("den første enhed har stadig adgang (flere enheder)", await (async () => { await home(A.page); return (await txt(A.page, ".me .who")).trim() === "Maria"; })());
+check("én ekstra enhed er registreret", sql("select count(*) from public.device_links") === "1");
+const M3 = await browser.newContext({ locale: "da-DK", viewport: { width: 430, height: 900 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
+const m3 = await M3.newPage();
+m3.on("pageerror", (e) => { fails++; console.log(`FAIL  JS-fejl (iPhone): ${e.message}`); });
+await M2.page.click("[data-act=settings]");
+await M2.page.waitForSelector("[data-act=device-code]");
+await M2.page.click("[data-act=device-code]");
+await M2.page.waitForSelector("#devcode");
+const code2 = (await M2.page.locator("#devcode").innerText()).trim();
+await m3.goto(BASE + "#/code/" + code2.replace(/-/g, ""));
+await m3.waitForSelector(".tabs");
+check("en ekstra enhed kan selv lave en kode, og link med #/code/… logger ind automatisk", (await txt(m3, ".me .who")).trim() === "Maria");
+await m3.click("[data-act=settings]");
+await m3.waitForSelector("#devlist .prow");
+await m3.waitForFunction(() => document.querySelectorAll("#devlist .prow").length === 3);
+check("oversigt: 3 enheder, med navne efter enhedstype", (await m3.locator("#devlist .prow").count()) === 3 && await has(m3, "iPhone", "#devlist") && await has(m3, "Første enhed", "#devlist"), await m3.locator("#devlist").innerText());
+await m3.click("[data-act=install]");
+await m3.waitForSelector("#dlg[open]");
+check("iPhone: installationsvejledningen advarer om ny enhed og tilbyder en kode", await has(m3, "ny enhed", "#dlg") && (await m3.locator("#dlg [data-act=device-code]").count()) === 1);
+await shot(m3, "18-installer-enhedskode");
+await m3.click("#dlg [data-act=close]");
+// fjern en enhed fra den første
+await A.page.click("[data-act=settings]");
+await A.page.waitForFunction(() => document.querySelectorAll("#devlist .prow").length === 3);
+await A.page.locator("#devlist [data-act=remove-device]").first().click();
+await A.page.waitForFunction(() => document.querySelectorAll("#devlist .prow").length === 2);
+check("en enhed kan fjernes", sql("select count(*) from public.device_links") === "1");
+await M2.page.reload();
+await M2.page.waitForSelector("form[data-form=paste-link], #devlist");
+await m3.reload();
+await m3.waitForSelector("form[data-form=paste-link], #devlist");
+const stillIn = [(await M2.page.locator("form[data-form=paste-link]").count()) === 0, (await m3.locator("form[data-form=paste-link]").count()) === 0];
+check("den fjernede enhed har mistet adgangen, den anden beholder den", stillIn.filter(Boolean).length === 1, JSON.stringify(stillIn));
+// log ud på en ekstra enhed fjerner dens alias
+const keep = stillIn[0] ? M2.page : m3;
+await keep.waitForSelector("[data-act=logout]");
+await keep.click("[data-act=logout]");
+await keep.waitForSelector("#dlg [data-act=logout-confirm]");
+await keep.click("#dlg [data-act=logout-confirm]");
+await keep.waitForSelector("form[data-form=create-family]");
+check("log ud på en ekstra enhed fjerner den fra oversigten", sql("select count(*) from public.device_links") === "0");
+await M2.ctx.close(); await M3.close();
+await home(A.page);
+
 /* ---------------- Gaveidéer (AI) ---------------- */
 await home(A.page);
 check("idéknappen vises ikke, før ejeren har slået funktionen til", (await A.page.locator("[data-act=ideas]").count()) === 0);

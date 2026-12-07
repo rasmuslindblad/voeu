@@ -281,3 +281,11 @@ dialog::backdrop { background: rgba(25, 30, 27, .5); backdrop-filter: blur(2px);
 .pagehead .seal { flex: none; margin: 0 0 0 4px; }
 .pagehead .grow { flex: 1; }
 .legalseal { display: block; margin: 0 auto 6px; }
+
+/* Enheder og engangskode */
+.devcode { font-family: Inter, system-ui, sans-serif; font-weight: 600; font-size: 1.9rem; letter-spacing: .1em; font-variant-numeric: lining-nums; text-align: center; color: var(--green); padding: 10px 0 2px; user-select: all; }
+.qrbox { width: 168px; margin: 4px auto; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.qrbox svg { display: block; width: 100%; height: auto; }
+#devlist:empty { display: none; }
+.tag { display: inline-block; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; background: var(--bg2); color: var(--ink-soft); padding: 2px 8px; border-radius: 99px; font-weight: 600; margin-left: 6px; }
+.dlg .dlg-actions { flex-wrap: wrap; }

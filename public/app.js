@@ -135,6 +135,7 @@
   const currentRoute = () => {
     const h = location.hash.replace(/^#\/?/, "");
     if (h.startsWith("join/")) return "join";
+    if (h.startsWith("code/")) return "code";
     if (h.startsWith("g/")) return "guest";
     if (h === "admin") return "admin";
     if (h === "settings") return "settings";
@@ -146,6 +147,7 @@
     stopTick();
     const r = currentRoute();
     try {
+      if (r === "code") return await doJoinCode(decodeURIComponent(location.hash.replace(/^#\/?code\//, "")));
       if (r === "join") return await doJoin(decodeURIComponent(location.hash.replace(/^#\/?join\//, "")));
       if (r === "guest") return await renderGuestJoin(decodeURIComponent(location.hash.replace(/^#\/?g\//, "")));
       await loadMemberships();
@@ -244,6 +246,7 @@
       <p>${T("Så åbner Voeu som en almindelig app uden browser-linjer, og du behøver ikke finde linket igen.")}</p>
       ${inApp ? `<p class="err">${T("Du er i en app-browser. Åbn linket i Safari eller Chrome først.")}</p>` : ""}
       <ol class="steps">${steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+      ${pf === "ios" && S.memberships && S.memberships.length ? `<p class="hint"><b>${T("Vigtigt:")}</b> ${T("Appen på hjemmeskærmen er en ny enhed. Når den ligger der, så åbn den, og skriv en kode under \"Har du fået et link eller en kode?\". Lav koden her, når appen er klar.")}</p><div><button class="btn small" data-act="device-code">${T("Lav kode")}</button></div>` : ""}
       <div class="dlg-actions"><span class="grow"></span><button class="btn primary" data-act="close">${T("Luk")}</button></div></div>`;
     $("#dlg").showModal();
   }
@@ -294,9 +297,10 @@
         </form>
         <div class="split">${T("eller")}</div>
         <form data-form="paste-link">
-          <label>${T("Har du fået et link?")}<input name="link" type="text" placeholder="${esc(T("Indsæt linket her"))}" autocomplete="off"></label>
+          <label>${T("Har du fået et link eller en kode?")}<input name="link" type="text" placeholder="${esc(T("Indsæt link eller kode her"))}" autocomplete="off"></label>
           <p class="err" data-err></p>
           <button class="btn wide" type="submit">${T("Brug linket")}</button>
+          <p class="hint">${T("Er du allerede med på en anden enhed? Åbn Voeu der, og lav en kode under Indstillinger → Enheder.")}</p>
         </form>
         ${isStandalone() ? "" : `<div class="langrow">${installBtn()}</div>`}
       </div></div>`;
@@ -785,6 +789,13 @@
           <div><button class="btn small danger" data-act="logout">${T("Log ud af denne enhed")}</button></div>
         </section>
 
+        <section class="card section"><h2>${T("Enheder")}</h2>
+          <p class="hint">${T("Brug Voeu på flere enheder, fx telefon, tablet og computer. En app på hjemmeskærmen på en iPhone regnes som en ny enhed.")}</p>
+          <div id="devlist"></div>
+          <div><button class="btn" data-act="device-code">${T("Log ind på en anden enhed")}</button></div>
+          <p class="hint">${T("Mister du en enhed? Lav et nyt gendannelseslink, så mister alle andre enheder adgangen.")}</p>
+        </section>
+
 
 
         ${S.me.kind !== "guest" ? `<section class="card section"><h2>${T("Personer")}</h2>
@@ -839,6 +850,7 @@
 
         <div style="text-align:center"><button class="link" data-act="home">${T("Tilbage til ønskelisterne")}</button></div>
       </div>`;
+    loadDevices();
   }
 
   /* ---------- Profil: navn og fødselsdag ---------- */
@@ -892,10 +904,67 @@
     $("#dlg").showModal();
   }
   async function doLogout() {
+    try { await sb.rpc("forget_this_device"); } catch {}
     try { await sb.auth.signOut(); } catch {}
     try { Object.keys(localStorage).filter((k) => k.startsWith("voeu_")).forEach((k) => localStorage.removeItem(k)); } catch {}
     location.hash = "#/";
     location.reload();
+  }
+
+
+  /* ---------- Flere enheder: log ind på en anden enhed ---------- */
+  const deviceLabel = () => {
+    const ua = navigator.userAgent || "";
+    const os = /iPhone/.test(ua) ? "iPhone" : (/iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : T("Enhed");
+    const br = isStandalone() ? T("app") : /Edg\//.test(ua) ? "Edge" : /(Chrome|CriOS)/.test(ua) ? "Chrome" : /(Firefox|FxiOS)/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "";
+    return [os, br].filter(Boolean).join(" · ").slice(0, 40);
+  };
+  let devTimer = null;
+  async function openDeviceDialog(intro) {
+    const r = await q(sb.rpc("create_device_code"));
+    const code = r.code, pretty = `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`;
+    const url = `${location.origin}${location.pathname}#/code/${code}`;
+    let qr = "";
+    try { const qq = qrcode(0, "M"); qq.addData(url); qq.make(); qr = qq.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch {}
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>${T("Log ind på en anden enhed")}</h3>
+      <p>${intro || T("Åbn Voeu på den nye enhed, og skriv koden under \"Har du fået et link eller en kode?\". Koden virker kun én gang og i 10 minutter.")}</p>
+      <div class="devcode" id="devcode" aria-label="${esc(T("Kode"))}">${esc(pretty)}</div>
+      <p class="hint" id="devleft" role="status"></p>
+      ${qr ? `<div class="qrbox" aria-hidden="true">${qr}</div><p class="hint">${T("Eller scan QR-koden med kameraet på den nye enhed. Til en app på hjemmeskærmen skal du skrive koden.")}</p>` : ""}
+      <div class="dlg-actions"><button class="btn" data-act="close">${T("Luk")}</button><span class="grow"></span>
+        <button class="btn" data-act="copy" data-text="${esc(url)}">${T("Kopiér link")}</button>
+        <button class="btn" data-act="device-code">${T("Ny kode")}</button>
+        <button class="btn primary" data-act="copy" data-text="${esc(code)}">${T("Kopiér kode")}</button></div></div>`;
+    if (!$("#dlg").open) $("#dlg").showModal();
+    clearInterval(devTimer);
+    const end = Date.now() + (r.expires_in || 600) * 1000;
+    const tick = () => {
+      const el = $("#devleft"); if (!el || !$("#devcode")) { clearInterval(devTimer); return; }
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      el.textContent = left ? T("Gælder i {t}", { t: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` }) : T("Koden er udløbet. Tryk på Ny kode.");
+      if (!left) clearInterval(devTimer);
+    };
+    tick(); devTimer = setInterval(tick, 1000);
+  }
+  async function loadDevices() {
+    const box = $("#devlist"); if (!box) return;
+    try {
+      const rows = await q(sb.rpc("my_devices"));
+      box.innerHTML = rows.map((d) => `<div class="prow"><div class="who"><b>${esc(d.is_main ? T("Første enhed") : d.label || T("Enhed"))}</b>${d.is_this ? ` <span class="tag">${T("denne enhed")}</span>` : ""}<div class="sub">${d.created_at ? esc(T("tilføjet {date}", { date: fmtDate(d.created_at) })) : ""}</div></div>
+        <div class="acts">${d.is_main ? "" : `<button class="btn small danger" data-act="remove-device" data-id="${d.id}">${T("Fjern")}</button>`}</div></div>`).join("");
+    } catch { box.innerHTML = ""; }
+  }
+  async function doJoinCode(code) {
+    root().innerHTML = `<div class="center"><div class="card panel"><div class="spinner"></div><p class="lead">${T("Åbner din kode …")}</p></div></div>`;
+    try {
+      const r = await q(sb.rpc("redeem_device_code", { p_code: code, p_label: deviceLabel() }));
+      if (!r.ok) throw new Error(r.error || "Koden er ugyldig eller udløbet");
+      history.replaceState(null, "", location.pathname + location.search + "#/");
+      toast(T("Velkommen!"));
+      await route();
+    } catch (e) {
+      root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">${sealHtml(100)}<h1>${T("Koden virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Lav en ny kode på den enhed, hvor du allerede er logget ind (Indstillinger → Enheder).")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
+    }
   }
 
   /* ---------- Mine data (indsigt og portabilitet) ---------- */
@@ -1046,6 +1115,8 @@
       case "export-data": return attempt(exportMyData);
       case "logout": return openLogoutDialog();
       case "install": return doInstall();
+      case "device-code": return attempt(() => openDeviceDialog());
+      case "remove-device": { if (!confirm(T("Fjern enheden? Den mister adgangen."))) return; await attempt(() => q(sb.rpc("remove_device", { p_id: id }))); return loadDevices(); }
       case "ideas": return openIdeasDialog();
       case "idea-has": return attempt(() => saveIdeaFeedback(Number(id), "has"));
       case "idea-no": { const it = IDEAS.items[Number(id)]; it.st = it.st === "ask" ? "open" : "ask"; return paintIdeas(); }
@@ -1183,6 +1254,9 @@
       }
       if (kind === "paste-link") {
         const raw = f.link.value.trim();
+        const cm = raw.match(/#\/code\/([A-Za-z0-9]+)/);
+        if (cm) { location.hash = "#/code/" + cm[1]; return; }
+        if (/^[A-Za-z0-9][A-Za-z0-9\s-]{7,15}$/.test(raw) && !/^[0-9a-f]{32,}$/i.test(raw)) { location.hash = "#/code/" + raw.replace(/[^A-Za-z0-9]/g, ""); return; }
         const g = raw.match(/#\/g\/([^\s?#/]+)/);
         if (g) { location.hash = "#/g/" + encodeURIComponent(g[1]); return; }
         const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
