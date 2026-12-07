@@ -2,6 +2,12 @@
  * Pladsholdere ({name}) og HTML (<b>, <i>) skal være ens i alle sprog. Det tjekkes af test/i18n.test.mjs. */
 window.I18N = {
   en: {
+    // QR-scanner
+    "Scan QR-kode": "Scan QR code",
+    "Hold kameraet mod QR-koden på den anden enhed. Den laver du under Indstillinger → Enheder.": "Hold the camera up to the QR code on the other device. You make it under Settings → Devices.",
+    "Kameraet kan ikke bruges. Tillad kamera i indstillingerne, eller skriv koden i stedet.": "The camera cannot be used. Allow the camera in settings, or type the code instead.",
+    "Det er ikke en QR-kode fra Voeu.": "That is not a QR code from Voeu.",
+    "Eller tryk på \"Scan QR-kode\" på den nye enheds velkomstside, og hold kameraet mod koden her. Det virker også i en app på hjemmeskærmen.": "Or tap \"Scan QR code\" on the new device's welcome page and hold the camera up to the code here. It also works in an app on the home screen.",
     // Flere enheder
     "Vigtigt:": "Important:",
     "Appen på hjemmeskærmen er en ny enhed. Når den ligger der, så åbn den, og skriv en kode under \"Har du fået et link eller en kode?\". Lav koden her, når appen er klar.": "The app on the home screen is a new device. Once it is there, open it and type a code under \"Got a link or a code?\". Make the code here when the app is ready.",
@@ -17,7 +23,6 @@ window.I18N = {
     "app": "app",
     "Åbn Voeu på den nye enhed, og skriv koden under \"Har du fået et link eller en kode?\". Koden virker kun én gang og i 10 minutter.": "Open Voeu on the new device and type the code under \"Got a link or a code?\". The code works only once and for 10 minutes.",
     "Kode": "Code",
-    "Eller scan QR-koden med kameraet på den nye enhed. Til en app på hjemmeskærmen skal du skrive koden.": "Or scan the QR code with the camera on the new device. For an app on the home screen you need to type the code.",
     "Ny kode": "New code",
     "Kopiér kode": "Copy code",
     "Gælder i {t}": "Valid for {t}",
@@ -380,6 +385,12 @@ window.I18N = {
   },
 
   sv: {
+    // QR-scanner
+    "Scan QR-kode": "Skanna QR-kod",
+    "Hold kameraet mod QR-koden på den anden enhed. Den laver du under Indstillinger → Enheder.": "Rikta kameran mot QR-koden på den andra enheten. Du skapar den under Inställningar → Enheter.",
+    "Kameraet kan ikke bruges. Tillad kamera i indstillingerne, eller skriv koden i stedet.": "Kameran kan inte användas. Tillåt kameran i inställningarna eller skriv koden i stället.",
+    "Det er ikke en QR-kode fra Voeu.": "Det är inte en QR-kod från Voeu.",
+    "Eller tryk på \"Scan QR-kode\" på den nye enheds velkomstside, og hold kameraet mod koden her. Det virker også i en app på hjemmeskærmen.": "Eller tryck på \"Skanna QR-kod\" på den nya enhetens välkomstsida och rikta kameran mot koden här. Det fungerar också i en app på hemskärmen.",
     // Flere enheder
     "Vigtigt:": "Viktigt:",
     "Appen på hjemmeskærmen er en ny enhed. Når den ligger der, så åbn den, og skriv en kode under \"Har du fået et link eller en kode?\". Lav koden her, når appen er klar.": "Appen på hemskärmen är en ny enhet. När den ligger där, öppna den och skriv en kod under \"Har du fått en länk eller en kod?\". Skapa koden här när appen är redo.",
@@ -395,7 +406,6 @@ window.I18N = {
     "app": "app",
     "Åbn Voeu på den nye enhed, og skriv koden under \"Har du fået et link eller en kode?\". Koden virker kun én gang og i 10 minutter.": "Öppna Voeu på den nya enheten och skriv koden under \"Har du fått en länk eller en kod?\". Koden fungerar bara en gång och i 10 minuter.",
     "Kode": "Kod",
-    "Eller scan QR-koden med kameraet på den nye enhed. Til en app på hjemmeskærmen skal du skrive koden.": "Eller skanna QR-koden med kameran på den nya enheten. För en app på hemskärmen måste du skriva koden.",
     "Ny kode": "Ny kod",
     "Kopiér kode": "Kopiera kod",
     "Gælder i {t}": "Gäller i {t}",

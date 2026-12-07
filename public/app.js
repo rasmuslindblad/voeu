@@ -300,6 +300,7 @@
           <label>${T("Har du fået et link eller en kode?")}<input name="link" type="text" placeholder="${esc(T("Indsæt link eller kode her"))}" autocomplete="off"></label>
           <p class="err" data-err></p>
           <button class="btn wide" type="submit">${T("Brug linket")}</button>
+          <button class="btn wide" type="button" data-act="scan">📷 ${T("Scan QR-kode")}</button>
           <p class="hint">${T("Er du allerede med på en anden enhed? Åbn Voeu der, og lav en kode under Indstillinger → Enheder.")}</p>
         </form>
         ${isStandalone() ? "" : `<div class="langrow">${installBtn()}</div>`}
@@ -930,7 +931,7 @@
       <p>${intro || T("Åbn Voeu på den nye enhed, og skriv koden under \"Har du fået et link eller en kode?\". Koden virker kun én gang og i 10 minutter.")}</p>
       <div class="devcode" id="devcode" aria-label="${esc(T("Kode"))}">${esc(pretty)}</div>
       <p class="hint" id="devleft" role="status"></p>
-      ${qr ? `<div class="qrbox" aria-hidden="true">${qr}</div><p class="hint">${T("Eller scan QR-koden med kameraet på den nye enhed. Til en app på hjemmeskærmen skal du skrive koden.")}</p>` : ""}
+      ${qr ? `<div class="qrbox" aria-hidden="true">${qr}</div><p class="hint">${T("Eller tryk på \"Scan QR-kode\" på den nye enheds velkomstside, og hold kameraet mod koden her. Det virker også i en app på hjemmeskærmen.")}</p>` : ""}
       <div class="dlg-actions"><button class="btn" data-act="close">${T("Luk")}</button><span class="grow"></span>
         <button class="btn" data-act="copy" data-text="${esc(url)}">${T("Kopiér link")}</button>
         <button class="btn" data-act="device-code">${T("Ny kode")}</button>
@@ -965,6 +966,66 @@
     } catch (e) {
       root().innerHTML = `<div class="center"><div class="langpos">${langSelect()}</div><div class="card panel">${sealHtml(100)}<h1>${T("Koden virker ikke")}</h1><p class="err" role="alert">${esc(nice(e))}</p><p class="lead">${T("Lav en ny kode på den enhed, hvor du allerede er logget ind (Indstillinger → Enheder).")}</p><button class="btn primary wide" data-act="home">${T("Til forsiden")}</button></div></div>`;
     }
+  }
+
+
+  // Tolk et indsat eller scannet link/en kode og gå videre. Returnerer false, hvis det ikke ligner noget fra Voeu.
+  function goFromText(raw) {
+    raw = String(raw || "").trim();
+    const cm = raw.match(/#\/code\/([A-Za-z0-9]+)/);
+    if (cm) { location.hash = "#/code/" + cm[1]; return true; }
+    if (/^[A-Za-z0-9][A-Za-z0-9\s-]{7,15}$/.test(raw) && !/^[0-9a-f]{32,}$/i.test(raw)) { location.hash = "#/code/" + raw.replace(/[^A-Za-z0-9]/g, ""); return true; }
+    const g = raw.match(/#\/g\/([^\s?#/]+)/);
+    if (g) { location.hash = "#/g/" + encodeURIComponent(g[1]); return true; }
+    const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
+    if (!m) return false;
+    location.hash = "#/join/" + encodeURIComponent(m[1]);
+    return true;
+  }
+
+  /* --- Scan QR-kode med kameraet --- */
+  let scanStream = null, scanRaf = 0;
+  const stopScan = () => {
+    cancelAnimationFrame(scanRaf); scanRaf = 0;
+    if (scanStream) { scanStream.getTracks().forEach((t) => t.stop()); scanStream = null; }
+  };
+  const loadScript = (src) => new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+  async function openScanner() {
+    $("#dlg").innerHTML = `<div class="card dlg"><h3>${T("Scan QR-kode")}</h3>
+      <p class="hint">${T("Hold kameraet mod QR-koden på den anden enhed. Den laver du under Indstillinger → Enheder.")}</p>
+      <div class="scanbox"><video id="scan-video" playsinline muted autoplay></video><div class="scanframe"></div></div>
+      <p class="err" id="scan-err" role="alert"></p>
+      <div class="dlg-actions"><span class="grow"></span><button class="btn" data-act="close">${T("Annullér")}</button></div></div>`;
+    $("#dlg").showModal();
+    const err = $("#scan-err");
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("nocam");
+      if (!window.jsQR) await loadScript("vendor/jsqr.js");
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    } catch { err.textContent = T("Kameraet kan ikke bruges. Tillad kamera i indstillingerne, eller skriv koden i stedet."); return; }
+    const video = $("#scan-video");
+    video.srcObject = scanStream;
+    try { await video.play(); } catch {}
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let last = 0;
+    const tick = (t) => {
+      if (!scanStream) return;
+      scanRaf = requestAnimationFrame(tick);
+      if (t - last < 100 || video.readyState < 2 || !video.videoWidth) return;
+      last = t;
+      const k = Math.min(1, 480 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * k); canvas.height = Math.round(video.videoHeight * k);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const hit = window.jsQR(img.data, img.width, img.height);
+      if (!hit || !hit.data) return;
+      const text = hit.data;
+      if (/#\/(code|join|g)\//.test(text)) {
+        stopScan(); $("#dlg").close();
+        goFromText(text);
+      } else { err.textContent = T("Det er ikke en QR-kode fra Voeu."); }
+    };
+    scanRaf = requestAnimationFrame(tick);
   }
 
   /* ---------- Mine data (indsigt og portabilitet) ---------- */
@@ -1066,6 +1127,8 @@
     }
   }, true);
 
+  $("#dlg").addEventListener("close", stopScan);
+
   document.addEventListener("click", async (e) => {
     const el = e.target.closest("[data-act]");
     if (!el) return;
@@ -1115,6 +1178,7 @@
       case "export-data": return attempt(exportMyData);
       case "logout": return openLogoutDialog();
       case "install": return doInstall();
+      case "scan": return openScanner();
       case "device-code": return attempt(() => openDeviceDialog());
       case "remove-device": { if (!confirm(T("Fjern enheden? Den mister adgangen."))) return; await attempt(() => q(sb.rpc("remove_device", { p_id: id }))); return loadDevices(); }
       case "ideas": return openIdeasDialog();
@@ -1253,15 +1317,7 @@
         return route();
       }
       if (kind === "paste-link") {
-        const raw = f.link.value.trim();
-        const cm = raw.match(/#\/code\/([A-Za-z0-9]+)/);
-        if (cm) { location.hash = "#/code/" + cm[1]; return; }
-        if (/^[A-Za-z0-9][A-Za-z0-9\s-]{7,15}$/.test(raw) && !/^[0-9a-f]{32,}$/i.test(raw)) { location.hash = "#/code/" + raw.replace(/[^A-Za-z0-9]/g, ""); return; }
-        const g = raw.match(/#\/g\/([^\s?#/]+)/);
-        if (g) { location.hash = "#/g/" + encodeURIComponent(g[1]); return; }
-        const m = raw.match(/#\/join\/([^\s?#/]+)/) || raw.match(/([0-9a-f]{32,})/i);
-        if (!m) return fail(T("Det ligner ikke et link fra Voeu."));
-        location.hash = "#/join/" + encodeURIComponent(m[1]);
+        if (!goFromText(f.link.value.trim())) return fail(T("Det ligner ikke et link fra Voeu."));
         return;
       }
       if (kind === "wish") return saveWish(f);

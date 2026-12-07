@@ -62,7 +62,7 @@ Appen understøtter rettighederne selv: *Hent mine data* (indsigt/portabilitet),
 # Databasen og adgangsreglerne (164 kontroller). Kræver psql/Postgres lokalt.
 PGUSER=postgres supabase/test/run-tests.sh
 
-# Hele appen i en rigtig browser mod lokal Postgres (202 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
+# Hele appen i en rigtig browser mod lokal Postgres (205 kontroller, inkl. CSP, sprog, introfilm og gaveidéer).
 cd test && npm install && ./run-e2e.sh
 
 # Hentning af produktinfo, SSRF-beskyttelse, titel, farve/størrelse (88 kontroller)
@@ -107,7 +107,7 @@ En person har en *identitet* (`people.user_id`), og hver enhed er en anonym brug
 - Højst 5 ekstra enheder. 5 forkerte forsøg pr. enhed pr. 10 minutter (og 300 i alt) giver en pause. Enheder kan fjernes i oversigten, og *Log ud* fjerner enhedens alias.
 - En app på hjemmeskærmen på iPhone har egen lagring og er derfor en ny enhed; installationsvejledningen advarer og tilbyder en kode.
 - Gendannelseslinket (efter en tabt telefon) er uændret: det *flytter* personen til den nye enhed og logger alle andre enheder ud.
-- QR-koder laves med det indlejrede `public/vendor/qrcode.js` (qrcode-generator, MIT).
+- QR-koder laves med det indlejrede `public/vendor/qrcode.js` (qrcode-generator, MIT). På velkomstsiden kan man scanne en QR-kode med kameraet (*Scan QR-kode*, virker også i en app på hjemmeskærmen). Scanningen bruger `public/vendor/jsqr.js` (jsQR, Apache-2.0), som først hentes, når scanneren åbnes. Kameraet er kun tilladt for appen selv (`Permissions-Policy: camera=(self)` i `netlify.toml`); billederne forlader aldrig enheden.
 
 ## Kendte begrænsninger og næste skridt
 - **Ejerens tabte telefon:** Ejeren bør gemme et *Gendannelseslink* (Indstillinger). Ellers kræves support.

@@ -576,6 +576,36 @@ check("log ud på en ekstra enhed fjerner den fra oversigten", sql("select count
 await M2.ctx.close(); await M3.close();
 await home(A.page);
 
+// Scan QR-koden med kameraet (kameraet er erstattet af en canvas, der viser den rigtige QR-kode)
+await A.page.click("[data-act=settings]");
+await A.page.waitForSelector("[data-act=device-code]");
+await A.page.click("[data-act=device-code]");
+await A.page.waitForSelector(".qrbox svg");
+const qrSvg = (await A.page.locator(".qrbox svg").evaluate((e) => e.outerHTML)).replace("<svg ", '<svg width="400" height="400" ');
+const M4 = await device("Scanner");
+await M4.page.addInitScript((svg) => {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const c = document.createElement("canvas"); c.width = 480; c.height = 480;
+    const x = c.getContext("2d"), img = new Image();
+    img.src = "data:image/svg+xml;base64," + btoa(svg); await img.decode();
+    x.fillStyle = "#fff"; x.fillRect(0, 0, 480, 480); x.drawImage(img, 40, 40, 400, 400);
+    setInterval(() => x.drawImage(img, 40, 40, 400, 400), 100);
+    return c.captureStream(10);
+  };
+}, qrSvg);
+await M4.page.goto(BASE);
+await M4.page.waitForSelector("[data-act=scan]");
+await M4.page.click("[data-act=scan]");
+await M4.page.waitForSelector(".scanbox video");
+check("scanneren åbner med kamerabillede og ramme", (await M4.page.locator(".scanframe").count()) === 1);
+await M4.page.waitForSelector(".tabs", { timeout: 15000 });
+check("QR-koden scannes, og enheden er logget ind som Maria", (await txt(M4.page, ".me .who")).trim() === "Maria");
+check("scanner-dialogen er lukket efter scanningen", await M4.page.evaluate(() => !document.querySelector("#dlg").open));
+await A.page.click("#dlg [data-act=close]");
+await M4.ctx.close();
+sql("delete from public.device_links");
+await home(A.page);
+
 /* ---------------- Gaveidéer (AI) ---------------- */
 await home(A.page);
 check("idéknappen vises ikke, før ejeren har slået funktionen til", (await A.page.locator("[data-act=ideas]").count()) === 0);
